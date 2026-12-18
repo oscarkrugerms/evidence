@@ -75,3 +75,42 @@ def summary(events,results,cert,mapping,omitted,mode,crl=None):
     crl_text={"sem_revogacao_na_crl":"Certificado TSA sem revogação na CRL assinada consultada","revogado_na_crl":"Certificado TSA revogado na CRL consultada","indisponivel":"Consulta CRL indisponível"}.get((crl or {}).get("estado"),"Revogação não consultada")
     return {"crl_text":crl_text,"marcos":rows,"tsa_ok":good,"tsa_total":expected,"eventos":len(events),"signatario":signer,
             "cadeia":bool(cert.get("cadeia_windows")),"bitcoin":btc,"incorporadas":len(mapping),"externas":len(omitted),"links":links}
+
+
+def new_package_name():
+    import secrets
+    return "EvidenciasID"+secrets.token_hex(8)+".zip"
+
+def valid_package_name(name):
+    return isinstance(name,str) and bool(re.fullmatch(r"Evidencias(?:ID[a-f0-9]{16})?\.zip",name))
+
+def narrative(executive,events,warnings,html=False):
+    """Evidence-based prose shared by PDF and its HTML consultation copy."""
+    recovered=any(e["tipo"] in ("encerramento_recuperado","artefato_recuperado","diario_parcial") for e in events)
+    direct=any(e["tipo"] in ("captura","segmento_video") for e in events)
+    if recovered:
+        acquisition="A sessão de coleta foi recuperada após interrupção. Os registros disponíveis foram preservados, com identificação dos artefatos recuperados no diário de eventos."
+    elif warnings:
+        acquisition="A sessão de coleta foi encerrada com ocorrências registradas no diário de eventos. Os arquivos disponíveis foram preservados."
+    elif direct:
+        acquisition="As evidências apresentadas neste relatório foram adquiridas durante sessão de coleta realizada por meio do Evidence, com registro cronológico das operações executadas e preservação dos arquivos originais."
+    else:
+        acquisition="A sessão foi encerrada e seus registros foram preservados. Não há capturas ou segmentos de vídeo registrados."
+    acquisition+=" Os registros produzidos foram submetidos à identificação criptográfica individual mediante SHA-256 e organizados em cadeia sequencial de eventos, cuja integridade foi conferida em relação ao manifesto."
+    sections=[("2. Aquisição e preservação",acquisition)]
+    good,total=executive["tsa_ok"],executive["tsa_total"]
+    temporal=[]
+    if good:
+        temporal.append(f"Dos {total} compromissos da coleta analisados, {good} tiveram seus carimbos temporais FreeTSA conferidos criptograficamente, mediante o protocolo RFC 3161. Os comprovantes estabelecem a existência dos respectivos compromissos até as datas e horários certificados pelo serviço externo.")
+    elif not executive["bitcoin"]:
+        temporal.append("Não há carimbo temporal externo conferido para esta emissão.")
+    if executive["bitcoin"]:
+        temporal.append("O compromisso integral da coleta também foi conferido por OpenTimestamps em duas fontes públicas da rede Bitcoin." if good else "O compromisso integral da coleta foi conferido por OpenTimestamps em duas fontes públicas da rede Bitcoin.")
+    sections.append(("3. Certificação temporal independente"," ".join(temporal)))
+    formal="O relatório PDF correspondente encontra-se assinado digitalmente" if html else "O presente relatório encontra-se assinado digitalmente"
+    formal+=" pelo titular do certificado "+executive["signatario"]+", permitindo a conferência da autoria da assinatura e da integridade do documento mediante ferramentas independentes de validação."
+    sections.append(("4. Formalização digital",formal))
+    package=executive.get("package")
+    if package:
+        sections.append(("5. Preservação dos arquivos originais",f"Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico {package['arquivo']}, cuja impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")+" A correspondência criptográfica entre o pacote eletrônico e o relatório permite identificar eventuais alterações posteriores à sua formalização."))
+    return sections

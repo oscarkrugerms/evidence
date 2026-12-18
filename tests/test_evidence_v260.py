@@ -50,3 +50,32 @@ class Editorial(unittest.TestCase):
             self.assertIn("OK",verify_pair(z,package,(root/"SHA256SUMS.txt").read_bytes()))
             with z.open("ab") as f:f.write(b"change")
             with self.assertRaises(ValueError):verify_pair(z,package,(root/"SHA256SUMS.txt").read_bytes())
+
+    def test_narrative_conditions(self):
+        good={"tsa_ok":2,"tsa_total":3,"bitcoin":False,"signatario":"Fictício","package":{"arquivo":editorial.new_package_name()}}
+        ev=[{"tipo":"inicio"},{"tipo":"captura"},{"tipo":"encerramento"}]
+        body=" ".join(t for _,t in editorial.narrative(good,ev,[]))
+        self.assertIn("adquiridas durante sessão",body)
+        self.assertIn("3 compromissos",body)
+        self.assertIn("2 tiveram",body)
+        self.assertIn(good["package"]["arquivo"],body)
+        self.assertNotIn("Bitcoin",body)
+        recovered=" ".join(t for _,t in editorial.narrative({**good,"tsa_ok":0,"bitcoin":True},[{"tipo":"encerramento_recuperado"}],[]))
+        self.assertIn("recuperada após interrupção",recovered)
+        self.assertIn("OpenTimestamps",recovered)
+        self.assertNotIn("FreeTSA",recovered)
+        html=" ".join(t for _,t in editorial.narrative(good,ev,[],html=True))
+        self.assertIn("O relatório PDF correspondente encontra-se assinado",html)
+        self.assertNotIn("este documento assinado",html)
+    def test_random_name_and_legacy_compatibility(self):
+        names={editorial.new_package_name() for _ in range(100)}
+        self.assertEqual(len(names),100)
+        self.assertTrue(all(editorial.valid_package_name(n) for n in names))
+        self.assertTrue(editorial.valid_package_name("Evidencias.zip"))
+        for name in ("../Evidencias.zip","EvidenciasID123.zip","EvidenciasID"+"a"*16+".ZIP",None):
+            self.assertFalse(editorial.valid_package_name(name))
+        from organized import put
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/next(iter(names));p.write_bytes(b"previous")
+            with self.assertRaises(FileExistsError):put(p,data=b"new",exact=True)
+            self.assertEqual(p.read_bytes(),b"previous")

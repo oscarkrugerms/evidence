@@ -81,6 +81,16 @@ ess_cert_id_alg=sha256
                     self.assertIn("Emissão imediata",PdfReader(pdf).pages[0].extract_text())
                     self.assertNotIn("Emissão definitiva",PdfReader(pdf).pages[0].extract_text())
                     self.assertEqual(f.verify_final(s.root,pdf)["rfc3161_coleta"]["estado"],tsa.READY)
+                    package=json.loads(PdfReader(pdf).attachments["Pacote-evidencias.json"][0])
+                    self.assertRegex(package["arquivo"],r"^EvidenciasID[0-9a-f]{16}\.zip$")
+                    z=pdf.parent/package["arquivo"]
+                    self.assertTrue(z.is_file())
+                    self.assertEqual(hashfile(z),package["sha256"])
+                    self.assertIn("OK",f.verify_embedded(pdf,archive=z)["arquivos_originais"])
+                    body=" ".join(" ".join(pg.extract_text().split()) for pg in PdfReader(pdf).pages)
+                    self.assertIn("Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico",body)
+                    self.assertIn(package["arquivo"],body)
+                    self.assertIn(package["arquivo"],(pdf.parent/"Relatorio-consulta.html").read_text(encoding="utf-8"))
                     self.assertIn("OK",organized.verify_presentation(organized.outer(s.root)))
                     before=hashfile(pdf)
                 # Synthetic Bitcoin status; real timestamp and CMS are retained.
@@ -91,6 +101,10 @@ ess_cert_id_alg=sha256
                     from pypdf import PdfReader
                     data=json.loads(PdfReader(pdf2).attachments["Emissao-contexto.json"][0])
                     self.assertIn(before,data["emissoes_anteriores"].values())
+                    package2=json.loads(PdfReader(pdf2).attachments["Pacote-evidencias.json"][0])
+                    self.assertNotEqual(package["arquivo"],package2["arquivo"])
+                    self.assertEqual(hashfile(z),package["sha256"])
+                    self.assertIn("OK",f.verify_embedded(pdf2,archive=pdf2.parent/package2["arquivo"])["arquivos_originais"])
                     self.assertEqual(hashfile(pdf),before);self.assertEqual(hashfile(p),original)
                     self.assertEqual(f.verify_final(s.root,pdf2)["rfc3161_coleta"]["estado"],tsa.READY)
             finally:s.close()

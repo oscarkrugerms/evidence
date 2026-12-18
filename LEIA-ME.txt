@@ -1,3 +1,9 @@
+Evidence 2.6.1 — relatório narrativo e ZIP exclusivo
+
+- Redação institucional condicionada aos resultados efetivos de coleta e verificação.
+- Pacote EvidenciasID<16 caracteres hexadecimais>.zip exclusivo por emissão, nome e hash registrados no PDF.
+- ZIP legado e dossiês anteriores preservados.
+
 Evidence 2.6.0 — relatório e validação independente
 
 Instale ou atualize pela release oficial; a partir da 2.5.0 use Verificar atualizações. O PDF contém comprovantes e originais selecionados/contextos até 48 MiB; o restante permanece no dossiê. Consulta CRL FreeTSA na emissão, quando disponível, com verificação criptográfica e registro de indisponibilidade. OCSP não implementado. O QR abre o site ITI. HTML de consulta sem assinatura própria. Verificar PDF sem dossiê confere os elementos incorporados; a validação externa é opcional.

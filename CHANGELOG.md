@@ -1,3 +1,9 @@
+Evidence 2.6.1 — relatório narrativo e ZIP exclusivo
+
+- Redação institucional condicionada aos resultados efetivos de coleta e verificação.
+- Pacote EvidenciasID<16 caracteres hexadecimais>.zip exclusivo por emissão, nome e hash registrados no PDF.
+- ZIP legado e dossiês anteriores preservados.
+
 # Evidence 2.6.0
 
 - Relatório editorial, linha do tempo, links de validação independente e QR do portal ITI.

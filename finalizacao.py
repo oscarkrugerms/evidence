@@ -335,12 +335,16 @@ def finalize(root,thumb,online=True,mode="imediato"):
         if not cert.get("assinatura_criptografica"):raise ValueError("Assinatura do compromisso não conferida")
         attachments["Certificado-consulta.json"]=(canonical(cert)+"\n").encode()
         emission=folder/("Emissao-"+uuid.uuid4().hex[:12]);emission.mkdir()
-        archive=export_zip(root,emission/"Evidencias.zip")
-        package={"arquivo":"Evidencias.zip","bytes":archive.stat().st_size,"sha256":hashfile(archive)}
+        out=outer(root) or root.parent
+        name=editorial.new_package_name()
+        while (out/name).exists():name=editorial.new_package_name()
+        archive=export_zip(root,emission/name)
+        package={"arquivo":name,"bytes":archive.stat().st_size,"sha256":hashfile(archive)}
         attachments["Pacote-evidencias.json"]=(canonical(package)+"\n").encode()
         unsigned=emission/"Relatorio-definitivo.pdf"
         html_path=emission/"Relatorio-consulta.html"
         executive=editorial.summary(events,results,cert,mapping,omitted,mode,crl)
+        executive["package"]=package
         build_pdf(root,unsigned,attachments,results,cert,sig,commit,mode,prior,executive,html_path)
         signed=assinatura.sign_pdf(unsigned,lambda b:assinatura.sign(b,thumb))
         a,b=assinatura.pdf_parts(signed);check=assinatura.check(a,b)
@@ -348,8 +352,8 @@ def finalize(root,thumb,online=True,mode="imediato"):
         pdf=emission/"Relatorio-definitivo-assinado.pdf";write_new(pdf,signed)
         record(emission/"Emissao.json",{"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
         out=outer(root) or root.parent
+        put(out/name,source=archive,exact=True)
         target=put(out/("Relatorio-imediato-assinado.pdf" if mode=="imediato" else pdf.name),source=pdf)
-        put(out/"Evidencias.zip",source=archive)
         put(out/"Relatorio-consulta.html",source=html_path)
         # Retain original report inside audit; remove only the byte-identical
         # presentation copy which is no longer the principal document.
@@ -452,7 +456,7 @@ def verify_embedded(pdf,online=False,archive=None):
         else:out["freetsa_crl"]=c
     if "Pacote-evidencias.json" in at:
         package=json.loads(one("Pacote-evidencias.json"))
-        if package.get("arquivo")!="Evidencias.zip" or not re.fullmatch("[0-9a-f]{64}",package.get("sha256","")) or not isinstance(package.get("bytes"),int) or package["bytes"]<=0:raise ValueError("Referência ZIP inválida")
+        if not editorial.valid_package_name(package.get("arquivo")) or not re.fullmatch("[0-9a-f]{64}",package.get("sha256","")) or not isinstance(package.get("bytes"),int) or package["bytes"]<=0:raise ValueError("Referência ZIP inválida")
         out["pacote_evidencias"]=package
         if archive is not None:out["arquivos_originais"]=verify_pair(archive,package,one("SHA256SUMS.txt"))
     elif archive is not None:raise ValueError("PDF anterior sem referência assinada ao ZIP")

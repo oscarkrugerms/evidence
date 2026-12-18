@@ -9,6 +9,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Image, PageBreak, NextPageTemplate, Table, TableStyle
 from PIL import Image as PILImage
+from editorial import narrative
 NAVY="#18354c";COPPER="#a66a42"
 LABELS={"inicio":"Início da sessão","captura":"Captura direta","gravacao_solicitada":"Gravação solicitada","gravacao_processo_iniciado":"Processo de gravação iniciado",
 "segmento_video":"Segmento de vídeo preservado","gravacao_encerrada":"Gravação encerrada","encerramento":"Encerramento administrativo",
@@ -96,16 +97,19 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}td,th{padding:8px;border-bottom:1px solid #d9e0e5;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#18354c;color:white}
     figure{margin:20px 0;break-inside:avoid}img{max-width:100%;max-height:680px;object-fit:contain;border:1px solid #d9e0e5}figcaption{font-size:13px}.note{background:#fbf3eb;padding:10px;border-left:3px solid #a66a42;white-space:pre-wrap}.fine{font-size:12px;color:#516575;overflow-wrap:anywhere}a{color:#18354c}
     @page{size:A4;margin:14mm}@page wide{size:A4 landscape;margin:12mm}@media print{body{background:white}main{margin:0;padding:0;max-width:none}header{print-color-adjust:exact}thead{display:table-header-group}figure.wide{page:wide;break-before:page}.capture{break-before:page}.capture img{max-height:175mm}.wide img{max-height:135mm}tr{break-inside:avoid}}
-    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>Evidence {VERSION}{E(" | Cópia de consulta da emissão assinada" if executive else " | Registro de coleta")}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
+    </style><main>''',f'<header><h1>{E("Relatório de aquisição e preservação de evidências digitais" if executive else "Relatório de coleta de evidências digitais")}</h1><p>Evidence {VERSION}{E(" | Cópia de consulta da emissão assinada" if executive else " | Registro de coleta")}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>{E("1. Identificação da coleta" if executive else "Identificação e finalidade")}</h2><dl>']
     for k,v in fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
-    h.append('</dl><h2>Integridade e referência temporal</h2><dl>')
-    for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
     h.append('</dl>')
+    if not executive:
+        h.append('<h2>Integridade e referência temporal</h2><dl>')
+        for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
+        h.append('</dl>')
     if executive:
+        for title,body in narrative(executive,s.events,warnings,html=True):h.append(f'<h2>{E(title)}</h2><p>{E(body)}</p>')
         h.append('<h2>Resultado da preservação</h2><div class="summary"><strong>Integridade dos registros conferida por SHA-256</strong><br>'+E(f'{executive["eventos"]} eventos conferidos · {executive["tsa_ok"]}/{executive["tsa_total"]} compromissos com carimbo RFC 3161 conferido · {executive["incorporadas"]} capturas originais incorporadas ao PDF')+'</div>')
         if executive['bitcoin']:h.append('<p>OpenTimestamps / Bitcoin: compromisso final conferido em duas fontes públicas.</p>')
         h.append('<p>'+E('Signatário do compromisso: '+executive['signatario']+' · '+executive['crl_text'])+'</p>')
-        h.append('<h2>Linha do tempo certificada</h2><table><tr><th>Marco</th><th>Horário local</th><th>UTC</th></tr>')
+        h.append('<h2>Referências temporais externas</h2><table><tr><th>Marco</th><th>Horário local</th><th>UTC</th></tr>')
         for title,local,utc in executive["marcos"]:h.append(f'<tr><td>{E(title)}</td><td>{E(local)}</td><td>{E(utc)}</td></tr>')
         h.append('</table><h2>Conferência independente</h2>')
         for label,url in executive["links"]:h.append(f'<p><a href="{E(url)}">{E(label)}</a></p>')
@@ -147,7 +151,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         label=labels.get(e["seq"],LABELS.get(e["tipo"],e["tipo"]))
         if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
         h.append(f'<tr><td>{E(label)}<br>{E(dd["arquivo"])}</td><td class="fine">{E(dd["sha256"])}</td></tr>')
-    h.append(f'</tbody></table><p class="fine">Hash final da cadeia: {E(s.prev)}</p><h2>Metodologia e verificação</h2><p>{E(lim)}</p><p>Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4, se produzido, é um derivado; os MKV originais permanecem preservados.</p></main></html>')
+    h.append(f'</tbody></table><p class="fine">Hash final da cadeia: {E(s.prev)}</p><h2>Metodologia e verificação</h2><p>{E(lim if not executive else 'Os comprovantes técnicos e a assinatura digital integram o PDF correspondente.')}</p><p>Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4, se produzido, é um derivado; os MKV originais permanecem preservados.</p></main></html>')
     if html_path:atomic(Path(html_path),"".join(h).encode())
     elif pdf_only is None:atomic(root/"Relatorio.html","".join(h).encode())
     styles=getSampleStyleSheet()
@@ -171,17 +175,19 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         from reportlab.graphics.shapes import Drawing
         def qr(url):
             w=QrCodeWidget(url);x,y,X,Y=w.getBounds();d=Drawing(50,50,transform=[50/(X-x),0,0,50/(Y-y),0,0]);d.add(w);return d
-        story=[p("Relatório de evidências digitais","Navy"),p("Evidence "+VERSION+" | "+("Emissão imediata — FreeTSA" if emission_mode=="imediato" else "Emissão complementar — Bitcoin"),"Small"),
-          p("Integridade dos registros conferida","Section"),p(state),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
+        story=[p("Relatório de aquisição e preservação de evidências digitais","Navy"),p("Evidence "+VERSION+" | "+("Emissão imediata — FreeTSA" if emission_mode=="imediato" else "Emissão complementar — Bitcoin"),"Small"),
+          p("Integridade dos registros conferida","Section"),p(state),
           table([[p("SHA-256","Small"),p("Eventos conferidos","Small"),p("Certificação temporal","Small")],
-              [p("Arquivos e cadeia"),p(str(executive["eventos"])),p(f'{executive["tsa_ok"]}/{executive["tsa_total"]} compromissos RFC 3161 conferidos')]], [width/3]*3),
-          p("Identificação da coleta","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields if k!="Estado"],[145,width-145]),
-          p("Formalização digital","Section"),p("Signatário do compromisso: "+executive["signatario"]),p("Assinatura digital incorporada neste PDF; verificar no ITI VALIDAR quando aplicável.","Small"),p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada na consulta Windows"),"Small"),
-          p("FreeTSA: "+executive.get("crl_text","Revogação não consultada"),"Small"),p("Capturas originais no PDF: "+str(executive["incorporadas"])+("; demais no dossiê: "+str(executive["externas"]) if executive["externas"] else ""),"Small"),
+              [p("Arquivos e cadeia"),p(str(executive["eventos"])),p(f'{executive["tsa_ok"]}/{executive["tsa_total"]} compromissos RFC 3161 conferidos' if executive["tsa_ok"] else "Bitcoin conferido" if executive["bitcoin"] else "Sem carimbo externo conferido")]], [width/3]*3),
+          p("1. Identificação da coleta","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields if k!="Estado"],[145,width-145])]
+        for title,body in narrative(executive,s.events,warnings):story.extend([p(title,"Section"),p(body)])
+        story.extend([PageBreak(),p("Referências temporais e validação","Navy"),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
+          p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada na consulta Windows"),"Small"),
+          *([p("FreeTSA: "+executive.get("crl_text","Revogação não consultada"),"Small")] if executive["tsa_ok"] else []),p("Capturas originais no PDF: "+str(executive["incorporadas"])+("; demais no dossiê: "+str(executive["externas"]) if executive["externas"] else ""),"Small"),
           p("Conferência independente","Section"),
-          table([[qr(executive["links"][0][1]),p("ITI VALIDAR — acesse o endereço pelo QR Code e selecione o PDF digital assinado. O QR não contém o documento nem representa resultado de validação.\n"+executive["links"][0][1],"Small")]], [72,width-72])]
-        if executive["bitcoin"]:story.append(p("OpenTimestamps / Bitcoin: compromisso final conferido em duas fontes públicas.","Small"))
-        story.extend([p("Linha do tempo certificada","Section"),table([[p("Marco","Small"),p("Horário local","Small"),p("UTC","Small")]]+[[p(k,"Small"),p(l,"Small"),p(u,"Small")] for k,l,u in executive["marcos"][:4]],[115,(width-115)/2,(width-115)/2]),p(("Demais marcos no anexo técnico. " if len(executive["marcos"])>4 else "")+"O carimbo temporal comprova a existência do compromisso até o horário certificado. Os horários de captura são registrados pelo equipamento.","Small")])
+          table([[qr(executive["links"][0][1]),p("ITI VALIDAR — acesse o endereço pelo QR Code e selecione o PDF digital assinado. O QR abre o portal institucional.\n"+executive["links"][0][1],"Small")]], [72,width-72])])
+        if executive["marcos"]:
+            story.extend([p("Linha do tempo certificada","Section"),table([[p("Marco","Small"),p("Horário local","Small"),p("UTC","Small")]]+[[p(k,"Small"),p(l,"Small"),p(u,"Small")] for k,l,u in executive["marcos"]],[115,(width-115)/2,(width-115)/2]),p("Os horários certificados referem-se aos compromissos; os horários de captura são registrados pelo equipamento.","Small")])
     if general:
         story.append(p("Observações gerais","Section"))
         for n in general:story.append(p(note_text(n),"Note"))
@@ -204,7 +210,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         dd=e["dados"];label=labels.get(e["seq"],LABELS.get(e["tipo"],e["tipo"]))
         if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
         story.extend([p(label+" · "+dd["arquivo"]),p("SHA-256: "+dd["sha256"],"Small"),Spacer(1,5)])
-    story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim if not executive else "Os registros e os comprovantes técnicos são apresentados nas páginas de validação. A integridade é conferida em relação ao manifesto e aos compromissos."),p("Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4 é derivado dos segmentos MKV, quando disponível.")])
+    story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim if not executive else "Os registros e os comprovantes técnicos são apresentados nas páginas de validação. A integridade é conferida em relação ao manifesto e aos compromissos."),p("Consulte Eventos.jsonl e SHA256SUMS.txt."+(" O MP4 é derivado dos segmentos MKV." if derived else ""))])
     target=Path(pdf_only) if pdf_only is not None else root/"Relatorio.pdf"
     tmp=target.with_suffix(".pdf.tmp")
     def footer(c,doc):
