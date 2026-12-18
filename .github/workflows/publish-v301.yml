@@ -1,0 +1,42 @@
+name: Publicação Evidence 3.0.1 (candidata)
+on:
+  push:
+    branches: [release/publish-3.0.1]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: f7b785c1ac0c811ab7f252f4a137278fb9c50cd9
+    steps:
+      - name: Aguardar testes e instalador da revisão exata
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 80); do
+            gh run list --commit "$TARGET" --branch main --event push --limit 20 --json databaseId,name,status,conclusion > runs.json
+            if jq -e '[.[]|select((.name=="Testes Evidence" or .name=="Instalador Evidence Windows") and .status=="completed" and .conclusion!="success")]|length>0' runs.json >/dev/null; then
+              cat runs.json; exit 1
+            fi
+            if jq -e 'any(.[];.name=="Testes Evidence" and .conclusion=="success") and any(.[];.name=="Instalador Evidence Windows" and .conclusion=="success")' runs.json >/dev/null; then break; fi
+            sleep 30
+          done
+          jq -e 'any(.[];.name=="Testes Evidence" and .conclusion=="success") and any(.[];.name=="Instalador Evidence Windows" and .conclusion=="success")' runs.json
+          run=$(jq -r '.[]|select(.name=="Instalador Evidence Windows" and .conclusion=="success")|.databaseId' runs.json | head -1)
+          gh run download "$run" -n Evidence-Windows-x64 -D dist
+          cd dist
+          test -f Evidence-3.0.1-win64-setup.exe
+          test -f SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publicar release candidata com binário verificado
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v3.0.1 >/dev/null 2>&1; then echo "Release existente; não sobrescrever."; exit 1; fi
+          gh release create v3.0.1 dist/Evidence-3.0.1-win64-setup.exe dist/SHA256SUMS.txt --target "$TARGET" --title "Evidence 3.0.1 — candidata" --prerelease --notes "Correção da distribuição Windows: inicialização pelo runtime Python, atalhos e verificador, backup do launcher legado, logs de instalação, manifesto SHA-256 em LF. Instalador ainda sem assinatura própria; homologação com Smart App Control ativo pendente. Migração manual de versões anteriores; dossiês preservados."
