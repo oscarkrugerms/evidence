@@ -1,0 +1,81 @@
+name: Publicação Evidence 2.6.2
+on:
+  push:
+    branches: ['release/publish-2.6.2']
+    paths: ['.github/workflows/publish-262.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+  checks: read
+concurrency:
+  group: evidence-release-262
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'oscarkrugerms/evidence' && github.ref == 'refs/heads/release/publish-2.6.2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: oscarkrugerms/evidence
+      EXPECTED_SHA: c0cc8d07c2ba4cfbf020997896e73e5741a752ac
+    steps:
+      - name: Confirmar compilação e testes do commit exato
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..30}; do
+            tests=$(gh run list --commit "$EXPECTED_SHA" --event push --json databaseId,name --jq '.[]|select(.name=="Testes Evidence")|.databaseId' | head -n1)
+            build=$(gh run list --commit "$EXPECTED_SHA" --event push --json databaseId,name --jq '.[]|select(.name=="Instalador Evidence Windows")|.databaseId' | head -n1)
+            if [[ -n "$tests" && -n "$build" ]]; then break; fi
+            sleep 10
+          done
+          test -n "$tests" && test -n "$build"
+          echo "BUILD_ID=$build" >> "$GITHUB_ENV"
+          for run in "$tests" "$build"; do
+            test "$(gh run view "$run" --json headSha --jq .headSha)" = "$EXPECTED_SHA"
+            gh run watch "$run" --exit-status --interval 15
+            test "$(gh run view "$run" --json conclusion --jq .conclusion)" = success
+          done
+      - name: Baixar e verificar instalador
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence-release"
+          cd "$RUNNER_TEMP/evidence-release"
+          gh run download "$BUILD_ID" -n Evidence-Windows-x64
+          test -s Evidence-2.6.2-win64-setup.exe
+          test -s SHA256SUMS.txt
+          tr -d '\r' < SHA256SUMS.txt > manifest-check.txt
+          test "$(wc -l < manifest-check.txt)" -eq 1
+          grep -Ex '[a-fA-F0-9]{64}  Evidence-2\.6\.2-win64-setup\.exe' manifest-check.txt
+          sha256sum --strict -c manifest-check.txt
+      - name: Publicar release com ambos os arquivos
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence-release"
+          if gh release view v2.6.2 >/dev/null 2>&1 || gh api repos/$GH_REPO/git/ref/tags/v2.6.2 >/dev/null 2>&1; then
+            echo 'Release ou tag existente. Não será sobrescrita.' >&2
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          ## Evidence 2.6.2
+
+          Aplicativo gratuito e de código aberto (MIT) para aquisição e preservação de evidências digitais no Windows.
+
+          - Emissão automática FreeTSA ao encerrar, com seleção do certificado e adiamento seguro.
+          - PDF assinado, ZIP exclusivo e MP4 opcional na raiz; HTML na auditoria.
+          - Metadados e paginação refinados, compatibilidade CRL Windows/Linux.
+          - Redação institucional e evidências anteriores preservadas.
+
+          ### Instalação
+          Baixe Evidence-2.6.2-win64-setup.exe e confira o SHA256SUMS.txt. Feche o Evidence anterior e execute o instalador. Se já estiver na 2.5.0, use Verificar atualizações no próprio aplicativo.
+
+          Instalador ainda sem assinatura Authenticode. Captura, certificação A1/A3 e consulta real FreeTSA sujeitas a homologação prática no Windows. Nenhuma alteração nas provas coletadas.
+          EOF
+          gh release create v2.6.2 --target "$EXPECTED_SHA" --title "Evidence 2.6.2" --notes-file notes.md --draft Evidence-2.6.2-win64-setup.exe SHA256SUMS.txt
+          test "$(gh release view v2.6.2 --json assets --jq '[.assets[].name]|sort|join(",")')" = 'Evidence-2.6.2-win64-setup.exe,SHA256SUMS.txt'
+          gh release edit v2.6.2 --draft=false --latest
+          gh release view v2.6.2 --json url,isDraft,isPrerelease,assets
