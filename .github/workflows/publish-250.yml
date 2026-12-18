@@ -7,6 +7,7 @@ on:
 permissions:
   contents: write
   actions: read
+  checks: read
 concurrency:
   group: evidence-release-250
   cancel-in-progress: false
@@ -38,9 +39,10 @@ jobs:
           gh run download 50400964762 -n Evidence-Windows-x64
           test -s Evidence-2.5.0-win64-setup.exe
           test -s SHA256SUMS.txt
-          test "$(wc -l < SHA256SUMS.txt)" -eq 1
-          grep -Ex '[a-fA-F0-9]{64}  Evidence-2\.5\.0-win64-setup\.exe' SHA256SUMS.txt
-          sha256sum --strict -c SHA256SUMS.txt
+          tr -d '\r' < SHA256SUMS.txt > manifest-check.txt
+          test "$(wc -l < manifest-check.txt)" -eq 1
+          grep -Ex '[a-fA-F0-9]{64}  Evidence-2\.5\.0-win64-setup\.exe' manifest-check.txt
+          sha256sum --strict -c manifest-check.txt
       - name: Publicar release com ambos os arquivos
         shell: bash
         run: |
