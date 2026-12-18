@@ -49,6 +49,6 @@ def main():
                 else:(base/n).unlink(missing_ok=True)
             raise
         print("Backup verificado:",backup)
-        print("Evidence 2.2.0 instalado:",base)
+        print("Evidence 2.2.1 instalado:",base)
     finally:lock.close()
 if __name__=="__main__":main()

@@ -1,6 +1,8 @@
-PDFTools Evidence 2.2.0
+PDFTools Evidence 2.2.1
 ======================
-ATUALIZAÇÃO 2.2.0 — LEIA PRIMEIRO
+ATUALIZAÇÃO 2.2.1 — LEIA PRIMEIRO
+Correção 2.2.1: testes leem e gravam explicitamente em UTF-8; saídas OTS
+usam UTF-8. Nenhum dossier anterior é modificado.
 Esta seção prevalece sobre as notas históricas das versões anteriores.
 Instale diretamente sobre 2.1.0, 2.1.1 ou qualquer instalação anterior.
 Não precisa instalar 2.1.2 antes. Feche o Evidence e preserve seus dossiês.

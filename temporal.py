@@ -27,7 +27,7 @@ def ots(action,path):
     path=Path(path)
     if action not in ("stamp","upgrade","verify"):raise ValueError("Operação OTS inválida.")
     try:
-        r=subprocess.run([sys.executable,str(Path(__file__).with_name("ots_windows.py")),action,str(path)],capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=30,creationflags=0x08000000 if os.name=="nt" else 0)
+        r=subprocess.run([sys.executable,str(Path(__file__).with_name("ots_windows.py")),action,str(path)],capture_output=True,text=True,encoding="utf-8",env={**os.environ,"PYTHONIOENCODING":"utf-8"},errors="replace",timeout=30,creationflags=0x08000000 if os.name=="nt" else 0)
         proof=path.with_suffix(path.suffix+".ots") if action=="stamp" else path
         ok=r.returncode==0 and proof.is_file() and proof.stat().st_size>0
         return {"estado":("verificado_pelo_cliente" if action=="verify" else "solicitado_nao_verificado") if ok else "nao_confirmado","codigo":r.returncode,"detalhe":(r.stdout+"\n"+r.stderr)[-12000:]}

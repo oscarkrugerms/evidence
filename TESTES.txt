@@ -1,3 +1,7 @@
+PDFTools Evidence 2.2.1 — testes locais Linux, Python 3.12
+Locale padrão ASCII (LC_ALL=C, PYTHONCOERCECLOCALE=0, PYTHONUTF8=0).
+Saída do terminal UTF-8 (PYTHONIOENCODING=utf-8).
+
 test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok
 test_chain_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_chain_even_if_manifest_recomputed) ... ok
 test_command (test_evidence_v2.Sessions.test_command) ... ok
@@ -43,6 +47,9 @@ test_commit_immutable_and_pending (test_evidence_v220.Workflow.test_commit_immut
 test_final_pdf_signed_and_attachments (test_evidence_v220.Workflow.test_final_pdf_signed_and_attachments) ... ok
 
 ----------------------------------------------------------------------
-Ran 43 tests in 2.346s
+Ran 43 tests in 2.348s
 
 OK (skipped=1)
+
+Teste --version: 2.2.1. Smoke GUI não executado: PySide6 ausente no executor.
+Windows, certificados reais e consultas remotas ainda requerem homologação.

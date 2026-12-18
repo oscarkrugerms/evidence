@@ -27,11 +27,11 @@ class Seal(unittest.TestCase):
             self.finish();anchors.mark(self.s,"fim");anchors.close()
         folder=final_seal(self.root);self.assertIn("OK",verify_seal(self.root,folder)["integridade"])
         p=next((supplement(self.root)/"Marcos").glob("*inicio*.resultado.json"))
-        p.write_text("{}")
+        p.write_text("{}",encoding="utf-8")
         with self.assertRaises(ValueError):verify_seal(self.root,folder)
     def test_compromisso(self):
         self.finish();folder=final_seal(self.root)
-        p=folder/"Compromisso.json";j=json.loads(p.read_bytes());j["manifesto"]="0"*64;p.write_text(json.dumps(j))
+        p=folder/"Compromisso.json";j=json.loads(p.read_bytes());j["manifesto"]="0"*64;p.write_text(json.dumps(j),encoding="utf-8")
         with self.assertRaises(ValueError):verify_seal(self.root,folder)
     def test_ots_mock_upgrade_preserves(self):
         self.finish();folder=final_seal(self.root)

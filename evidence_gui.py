@@ -89,11 +89,11 @@ def gui(smoke=False):
         def closeEvent(self,e):e.ignore();self.hide()
     class Window(QWidget):
         def __init__(self):
-            super().__init__();self.setWindowTitle("PDFTools Evidence 2.2.0");self.resize(900,745);self.s=None;self.rec=None;self.busy=False;self.anchors=None
+            super().__init__();self.setWindowTitle("PDFTools Evidence 2.2.1");self.resize(900,745);self.s=None;self.rec=None;self.busy=False;self.anchors=None
             self.hot=Hotkeys(self);QApplication.instance().installNativeEventFilter(self.hot);self.bar=Bar(self)
             self.timer=QTimer(self);self.timer.timeout.connect(self.tick)
             l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(14)
-            head=QLabel("Evidence  /  2.2.0");head.setObjectName("heading");l.addWidget(head)
+            head=QLabel("Evidence  /  2.2.1");head.setObjectName("heading");l.addWidget(head)
             l.addWidget(QLabel("Aquisição e preservação de evidências digitais  ·  Processamento local"))
             self.form=QWidget();f=QFormLayout(self.form);f.setVerticalSpacing(12)
             self.mode=QComboBox();self.mode.addItem("Capturas de tela","prints");self.mode.addItem("Gravação contínua (sem áudio)","video");self.mode.addItem("Sessão híbrida (sem áudio)","hibrido")

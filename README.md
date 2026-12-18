@@ -2,7 +2,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 2.2.0 — em homologação no Windows.
+**Versão atual:** 2.2.1 — em homologação no Windows.
 
 ## Recursos
 
@@ -41,7 +41,7 @@ python -m unittest discover -s tests -v
 python evidence_gui.py --smoke
 ```
 
-O ZIP 2.2.0 foi testado após extração: 42 testes aprovados e 1 não executado por indisponibilidade da biblioteca OTS no executor. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
+A versão 2.2.1 corrige a codificação UTF-8 dos testes e dos subprocessos OTS no Windows. Consulte TESTES.txt para os resultados locais. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
 
 ## Segurança e contribuição
 

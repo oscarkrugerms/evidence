@@ -36,7 +36,7 @@ class Changes(unittest.TestCase):
             omitted=s.capture(png((900,900)))
             s.event("observacao",texto="Observação em destaque",vinculo="ultima",captura_seq=omitted["seq"])
             s.event("fim_coleta");s.event("selecao_relatorio",capturas_seq=[a["seq"],b["seq"]]);s.event("encerramento")
-            publish(s);h=(s.root/"Relatorio.html").read_text()
+            publish(s);h=(s.root/"Relatorio.html").read_text(encoding="utf-8")
             self.assertIn("2 de 3 capturas",h);self.assertIn("18/12/2026 às 15h00min00s",h)
             self.assertNotIn('src="'+omitted["dados"]["arquivo"]+'"',h)
             self.assertIn(omitted["dados"]["arquivo"],h);self.assertIn("Observação em destaque",h)
@@ -51,7 +51,7 @@ class Changes(unittest.TestCase):
         s=self.session()
         try:
             s.capture(png((500,500)));s.event("selecao_relatorio",capturas_seq=[]);s.event("encerramento")
-            publish(s);self.assertIn("0 de 1 capturas", (s.root/"Relatorio.html").read_text());self.assertIn("OK",verify(s.root))
+            publish(s);self.assertIn("0 de 1 capturas", (s.root/"Relatorio.html").read_text(encoding="utf-8"));self.assertIn("OK",verify(s.root))
         finally:s.close()
     def test_time(self):
         self.assertIn("UTC-04:00",br("2026-12-18T15:00:00-04:00"));self.assertEqual(duration(62_000_000_000),"1 min 02 s")

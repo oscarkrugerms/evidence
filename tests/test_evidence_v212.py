@@ -1,4 +1,4 @@
-import ctypes,ctypes.util, tempfile, unittest, json
+import ctypes,ctypes.util, tempfile, unittest, json, os
 from pathlib import Path
 from unittest.mock import patch,MagicMock
 from core import Session, hashfile
@@ -22,12 +22,13 @@ class WindowsOTS(unittest.TestCase):
                     self.assertEqual(ctypes.util.find_library("libcrypto"),str(path))
                 finally:ctypes.util.find_library=original
     def test_real_crypto_probe(self):
-        lib=ctypes.util.find_library("crypto")
+        lib=(next((p for p in ots_windows.crypto_candidates() if ots_windows.usable_lib(p)),None)
+             if os.name=="nt" else ctypes.util.find_library("crypto"))
         if not lib:self.skipTest("libcrypto ausente")
         self.assertTrue(ots_windows.usable_lib(lib))
     def test_success_requires_receipt(self):
         with tempfile.TemporaryDirectory() as d:
-            p=Path(d)/"documento.json";p.write_text("{}")
+            p=Path(d)/"documento.json";p.write_text("{}",encoding="utf-8")
             result=MagicMock(returncode=0,stdout="",stderr="")
             with patch("temporal.subprocess.run",return_value=result) as proc:
                 self.assertEqual(ots("stamp",p)["estado"],"nao_confirmado")
@@ -46,14 +47,14 @@ class Reports(unittest.TestCase):
             self.s.event("fim_coleta");a.mark(self.s,"fim");a.close()
         self.s.event("selagem_planejada",assinatura=True,ots=True,ntp=True)
         self.s.event("encerramento");publish(self.s)
-        h=(self.root/"Relatorio.html").read_text()
+        h=(self.root/"Relatorio.html").read_text(encoding="utf-8")
         self.assertIn("-1.380 s",h);self.assertIn("0/2 comprovante",h)
         self.assertIn("Solicitada; confira a assinatura",h)
         self.assertNotIn("Coleta local:",h);self.assertIn("Metodologia e verificação",h)
         self.assertIn("Selo final",h)
     def test_offline_report(self):
         self.s.event("encerramento");publish(self.s)
-        h=(self.root/"Relatorio.html").read_text()
+        h=(self.root/"Relatorio.html").read_text(encoding="utf-8")
         self.assertIn("Sem respostas externas",h)
         self.assertIn("Não solicitada",h)
     def test_retry_does_not_modify_prior_commitment(self):

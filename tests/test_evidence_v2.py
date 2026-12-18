@@ -13,11 +13,11 @@ class Sessions(unittest.TestCase):
     def finalized(self):
         s=self.create();s.capture(png(),metodo="TESTE");s.event("observacao",texto="Teste");s.event("encerramento");publish(s);s.close();return s.root
     def test_session(self):
-        root=self.finalized();self.assertIn("OK",verify(root));self.assertTrue((root/"Relatorio.pdf").read_bytes().startswith(b"%PDF"));self.assertIn("&lt;script&gt;",(root/"Relatorio.html").read_text());self.assertIn("OK",verify(export_zip(root)))
+        root=self.finalized();self.assertIn("OK",verify(root));self.assertTrue((root/"Relatorio.pdf").read_bytes().startswith(b"%PDF"));self.assertIn("&lt;script&gt;",(root/"Relatorio.html").read_text(encoding="utf-8"));self.assertIn("OK",verify(export_zip(root)))
     def test_no_overwrite_zip(self):
         r=self.finalized();a=export_zip(r);b=export_zip(r);self.assertNotEqual(a,b);self.assertEqual(hashfile(a),hashfile(b))
     def test_tamper(self):
-        r=self.finalized();(r/"Relatorio.html").write_text("alterado")
+        r=self.finalized();(r/"Relatorio.html").write_text("alterado",encoding="utf-8")
         with self.assertRaises(ValueError):verify(r)
     def test_extra(self):
         r=self.finalized();(r/"extra").touch()

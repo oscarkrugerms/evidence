@@ -23,11 +23,11 @@ def parse_proof(path):
     paths=[{"altura":att.height,"raiz":msg.hex()} for msg,att in proof.timestamp.all_attestations() if type(att) is BitcoinBlockHeaderAttestation]
     return {"sha256":proof.file_digest.hex(),"caminhos":paths}
 def parsed(path):
-    p=subprocess.run([sys.executable,__file__,"--parse",str(path)],capture_output=True,text=True,encoding="utf-8",timeout=20,creationflags=0x08000000 if os.name=="nt" else 0)
+    p=subprocess.run([sys.executable,__file__,"--parse",str(path)],capture_output=True,text=True,encoding="utf-8",env={**os.environ,"PYTHONIOENCODING":"utf-8"},timeout=20,creationflags=0x08000000 if os.name=="nt" else 0)
     if p.returncode:raise ValueError(p.stderr[-1000:] or "Comprovante inválido")
     return json.loads(p.stdout)
 def get(base,route):
-    req=Request(base+route,headers={"User-Agent":"PDFTools-Evidence/2.2.0","Accept":"text/plain"})
+    req=Request(base+route,headers={"User-Agent":"PDFTools-Evidence/2.2.1","Accept":"text/plain"})
     with urlopen(req,timeout=8) as r:
         if not r.geturl().startswith(base+"/"):raise ValueError("Redirecionamento inesperado")
         data=r.read(4097)
