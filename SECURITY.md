@@ -18,4 +18,4 @@ se possível, uma proposta de correção.
 O projeto verifica integridade em relação ao manifesto e aos compromissos.
 OpenTimestamps e a assinatura digital não provam, isoladamente, que o conteúdo
 exibido era verdadeiro nem que o ambiente de captura era inviolável.
-A versão 2.2.1 é a linha atual de manutenção; versões anteriores devem ser atualizadas.
+A versão 2.3.0 é a linha atual de manutenção; versões anteriores devem ser atualizadas.

@@ -1,6 +1,6 @@
 ---
 name: Relatar erro
-about: Informe um problema reproduzível no PDFTools Evidence
+about: Informe um problema reproduzível no Evidence
 title: "[Bug] "
 ---
 

@@ -68,14 +68,50 @@ def latest(root):
     folder=location(root);files=list(folder.glob("Consulta-*.json"))
     if not files:return {}
     return json.loads(max(files,key=lambda p:p.stat().st_mtime_ns).read_bytes())["resultados"]
+def collection_progress(root):
+    """Presentation only. Never authorize issuance based on cached status."""
+    root=Path(root);folder=location(root);p=folder/"Compromisso-coleta.json"
+    proof=p.with_suffix(".json.ots")
+    if not p.is_file():return {"estado":"sem_compromisso","texto":"Compromisso integral ainda não preparado."}
+    result=latest(root).get("Finalizacao/Compromisso-coleta.json",{})
+    state=result.get("estado","nao_consultado")
+    if state==READY and (not proof.is_file() or result.get("sha256")!=hashfile(p) or result.get("sha256_ots")!=hashfile(proof)):
+        state="nao_consultado"
+    messages={
+        "sem_comprovante":"Envio sem comprovante recebido; tente atualizar.",
+        "aguardando_bloco":"Comprovante recebido; aguardando inclusão em bloco Bitcoin.",
+        "aguardando_profundidade":f"Bloco localizado; {result.get('confirmacoes','?')}/{DEPTH} confirmações mínimas.",
+        READY:"Coleta conferida em duas fontes; pronta para assinar (sujeita a nova conferência).",
+        "fontes_nao_concordantes_ou_indisponiveis":"Fontes Bitcoin indisponíveis ou divergentes; tente atualizar.",
+        "prova_invalida_ou_indisponivel":"Não foi possível ler ou conferir o comprovante.",
+        "nao_consultado":"Comprovante presente; consulta ainda não concluída." if proof.is_file() else "Nenhum comprovante registrado; atualize para solicitar.",
+    }
+    text=messages.get(state,"Estado não reconhecido; atualize.")
+    if not proof.is_file() and state not in ("sem_comprovante","nao_consultado"):
+        state="sem_comprovante";text=messages[state]
+    details=[]
+    if result.get("consultado",{}).get("utc"):details.append("Última consulta UTC: "+result["consultado"]["utc"])
+    if result.get("detalhe"):details.append(str(result["detalhe"])[:800])
+    for attempt in result.get("tentativas",[]):
+        for source in attempt.get("fontes",[]):
+            if source.get("erro"):details.append(str(source.get("fonte","Fonte"))+": "+str(source["erro"])[:800])
+    for op in result.get("operacoes",[]):
+        op=op.get("resultado",op)
+        if op.get("estado") in ("erro","nao_confirmado") and op.get("detalhe"):details.append("OTS: "+str(op["detalhe"])[:1000])
+    if not result:
+        sent=sorted(folder.glob("Envio-*.json"),key=lambda q:q.stat().st_mtime_ns)
+        if sent:
+            try:
+                op=json.loads(sent[-1].read_bytes()).get("resultado",{})
+                if op.get("detalhe"):details.append("Último envio OTS: "+str(op["detalhe"])[:1000])
+            except (ValueError,OSError):pass
+    return {"estado":state,"texto":text,"detalhes":"\n".join(details)}
 def status(root):
-    folder=location(root);results=latest(root);key="Finalizacao/Compromisso-coleta.json"
+    folder=location(root);results=latest(root)
     if any(folder.glob("Emissao-*/Relatorio-definitivo-assinado.pdf")):
         pdfs=[r for k,r in results.items() if k.endswith("Relatorio-definitivo-assinado.pdf")]
         return "Relatório assinado; "+("ancoragem do PDF conferida" if pdfs and all(x.get("estado")==READY for x in pdfs) else "ancoragem do PDF em acompanhamento")
-    if results.get(key,{}).get("estado")==READY:return "Coleta verificada em duas fontes; pronta para assinar"
-    if folder.exists():return "Coleta encerrada; aguarda ancoragem/verificação"
-    return "Coleta anterior; preparar compromisso"
+    return collection_progress(root)["texto"]
 def label(r):
     return {READY:"Conferida em duas fontes públicas", "aguardando_bloco":"Aguardando inclusão em bloco", "aguardando_profundidade":"Aguardando profundidade mínima", "sem_comprovante":"Sem comprovante", "fontes_nao_concordantes_ou_indisponiveis":"Fontes indisponíveis ou divergentes","prova_invalida_ou_indisponivel":"Comprovante inválido ou leitura indisponível","nao_consultado":"Não consultado"}.get(r.get("estado"),"Não consultado")
 def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit):

@@ -89,11 +89,11 @@ def gui(smoke=False):
         def closeEvent(self,e):e.ignore();self.hide()
     class Window(QWidget):
         def __init__(self):
-            super().__init__();self.setWindowTitle("PDFTools Evidence 2.2.1");self.resize(900,745);self.s=None;self.rec=None;self.busy=False;self.anchors=None
+            super().__init__();self.setWindowTitle("Evidence "+VERSION);self.resize(900,745);self.s=None;self.rec=None;self.busy=False;self.anchors=None
             self.hot=Hotkeys(self);QApplication.instance().installNativeEventFilter(self.hot);self.bar=Bar(self)
             self.timer=QTimer(self);self.timer.timeout.connect(self.tick)
             l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(14)
-            head=QLabel("Evidence  /  2.2.1");head.setObjectName("heading");l.addWidget(head)
+            head=QLabel("Evidence  /  "+VERSION);head.setObjectName("heading");l.addWidget(head)
             l.addWidget(QLabel("Aquisição e preservação de evidências digitais  ·  Processamento local"))
             self.form=QWidget();f=QFormLayout(self.form);f.setVerticalSpacing(12)
             self.mode=QComboBox();self.mode.addItem("Capturas de tela","prints");self.mode.addItem("Gravação contínua (sem áudio)","video");self.mode.addItem("Sessão híbrida (sem áudio)","hibrido")
@@ -120,6 +120,30 @@ def gui(smoke=False):
             if not smoke:QTimer.singleShot(1000,self.auto_refresh)
             for b in (self.recoverbtn,self.verifybtn,self.sealbtn,self.oldseal):row.addWidget(b)
             l.addLayout(row)
+            self.updatebtn=button("Verificar atualizações",self.check_updates)
+            l.addWidget(self.updatebtn)
+        def check_updates(self):
+            if self.s:return
+            import updates
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
+            preview=QMessageBox.question(self,"Atualizações","Incluir versões em homologação (pré-releases)?")==QMessageBox.StandardButton.Yes
+            self.updatebtn.setEnabled(False)
+            state={}
+            def run():
+                try:state["result"]=updates.check(previews=preview)
+                except Exception as e:state["error"]=str(e)
+            worker=threading.Thread(target=run,daemon=True);worker.start()
+            def done():
+                if worker.is_alive():QTimer.singleShot(150,done);return
+                self.updatebtn.setEnabled(not bool(self.s))
+                if self.s:return
+                if "error" in state:self.error("Não foi possível consultar versões: "+state["error"]);return
+                new=state.get("result")
+                if not new:QMessageBox.information(self,"Atualizações","Nenhuma versão mais recente encontrada no canal escolhido.");return
+                if QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+(" (em homologação)" if new["pre_release"] else "")+" disponível. Abrir página oficial no GitHub? Nenhum arquivo será instalado automaticamente.")==QMessageBox.StandardButton.Yes:
+                    QDesktopServices.openUrl(QUrl(new["url"]))
+            QTimer.singleShot(150,done)
         def options(self):
             self.context.setEnabled(self.mode.currentData()!="video");self.mp4.setEnabled(self.mode.currentData()!="prints")
         def error(self,e):QMessageBox.critical(self,"Evidence",str(e))
@@ -141,7 +165,7 @@ def gui(smoke=False):
                 if self.ots.isChecked() or self.ntp.isChecked():
                     self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked());self.anchors.mark(self.s,"inicio")
                 self.rec=Recorder(self.s,rect) if mode!="prints" else None
-                self.history.clear();self.form.setEnabled(False);self.startbtn.setEnabled(False);self.recoverbtn.setEnabled(False);self.verifybtn.setEnabled(False);self.sealbtn.setEnabled(False);self.oldseal.setEnabled(False)
+                self.history.clear();self.form.setEnabled(False);self.startbtn.setEnabled(False);self.recoverbtn.setEnabled(False);self.verifybtn.setEnabled(False);self.sealbtn.setEnabled(False);self.oldseal.setEnabled(False);self.updatebtn.setEnabled(False)
                 self.bar.print.setEnabled(mode!="video");self.bar.region.setEnabled(mode!="video")
                 self.bar.resize(550,105);self.bar.move(QApplication.primaryScreen().availableGeometry().topLeft()+QPoint(15,15))
                 self.hide();self.bar.show()
@@ -300,7 +324,7 @@ def gui(smoke=False):
                     except Exception:pass
                     self.anchors=None
                 s.close();self.s=None;self.rec=None;self.busy=False
-                self.form.setEnabled(True);self.startbtn.setEnabled(True);self.recoverbtn.setEnabled(True);self.verifybtn.setEnabled(True);self.sealbtn.setEnabled(True);self.oldseal.setEnabled(True)
+                self.form.setEnabled(True);self.startbtn.setEnabled(True);self.recoverbtn.setEnabled(True);self.verifybtn.setEnabled(True);self.sealbtn.setEnabled(True);self.oldseal.setEnabled(True);self.updatebtn.setEnabled(True)
                 for ev in s.events:self.history.addItem(f'{ev["local"][11:23]}  ·  {ev["tipo"]}')
         def recover(self):
             path=QFileDialog.getExistingDirectory(self,"Selecione pasta EV-… interrompida",self.dest.text())
@@ -333,21 +357,31 @@ def gui(smoke=False):
         def central(self):
             if self.auto_running:
                 QMessageBox.information(self,"Central","Atualização externa em andamento. Tente novamente em instantes.");return
-            dlg=QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(800,490)
+            dlg=QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(900,600)
             layout=QVBoxLayout(dlg)
             label=QLabel("Selecione uma sessão encerrada. O PDF definitivo é emitido após a conferência do compromisso integral.");label.setWordWrap(True);layout.addWidget(label)
             li=QListWidget();layout.addWidget(li,1)
+            details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(145);layout.addWidget(details)
             def fill():
+                current=li.currentItem();prior=current.data(Qt.ItemDataRole.UserRole) if current else None
                 li.clear()
                 for r in known():
                     if not r.is_dir():continue
                     try:state=finalizacao.status(r)
                     except Exception as e:state="Erro: "+str(e)
                     item=QListWidgetItem(r.name+" · "+state+"\n"+str(organized.outer(r) or r));item.setData(Qt.ItemDataRole.UserRole,str(r));li.addItem(item)
+                    if str(r)==prior:li.setCurrentItem(item)
+                if li.currentRow()<0 and li.count():li.setCurrentRow(0)
             def selected():
                 item=li.currentItem()
                 if not item:raise ValueError("Selecione uma sessão.")
                 return Path(item.data(Qt.ItemDataRole.UserRole))
+            def show_details():
+                try:
+                    p=finalizacao.collection_progress(selected())
+                    details.setPlainText(p["texto"]+"\n"+p.get("detalhes",""))
+                except Exception as e:details.setPlainText(str(e))
+            li.currentItemChanged.connect(lambda *_:show_details())
             def add():
                 path=QFileDialog.getExistingDirectory(dlg,"Selecione dossiê existente",self.dest.text())
                 if path:
@@ -378,7 +412,10 @@ def gui(smoke=False):
                 finally:dlg.setEnabled(True)
             def emit():
                 try:
-                    r=selected();thumb=assinatura.choose()
+                    r=selected()
+                    if finalizacao.collection_progress(r)["estado"]!=finalizacao.READY:
+                        QMessageBox.information(dlg,"Emissão",finalizacao.collection_progress(r)["texto"]);return
+                    thumb=assinatura.choose()
                     if not thumb:return
                     dlg.setEnabled(False);label.setText("Conferindo, incorporando registros técnicos e assinando…");QApplication.processEvents()
                     pdf=run_job(lambda:finalizacao.finalize(r,thumb));fill();QMessageBox.information(dlg,"PDF emitido",str(pdf)+"\nA prova OTS do próprio PDF assinado será atualizada separadamente.")

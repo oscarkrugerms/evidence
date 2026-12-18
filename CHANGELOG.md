@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 2.3.0 — 18/12/2026
+
+- Nome público Evidence.
+- Consulta voluntária de versões e canal de homologação no GitHub.
+- Central de sessões com estados e diagnóstico OTS/Bitcoin, sem relaxar os requisitos de emissão.
+- Código do instalador Windows x64, runtime Python isolado e desinstalador conservador.
+- CI de compilação e instalação Windows; FFmpeg/FFprobe permanecem externos.
+
 ## 2.2.1 — 18/12/2026
 
 - Correção da leitura e gravação UTF-8 dos testes no Windows.

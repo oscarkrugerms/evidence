@@ -1,6 +1,4 @@
-PDFTools Evidence 2.2.1 — testes locais Linux, Python 3.12
-Locale padrão ASCII (LC_ALL=C, PYTHONCOERCECLOCALE=0, PYTHONUTF8=0).
-Saída do terminal UTF-8 (PYTHONIOENCODING=utf-8).
+Evidence 2.3.0 — testes locais em Linux, Python 3.12, locale ASCII
 
 test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok
 test_chain_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_chain_even_if_manifest_recomputed) ... ok
@@ -45,11 +43,15 @@ test_header (test_evidence_v220.Proof.test_header) ... ok
 test_real_ots_parser_when_installed (test_evidence_v220.Proof.test_real_ots_parser_when_installed) ... skipped 'Cliente OTS não disponível no executor'
 test_commit_immutable_and_pending (test_evidence_v220.Workflow.test_commit_immutable_and_pending) ... ok
 test_final_pdf_signed_and_attachments (test_evidence_v220.Workflow.test_final_pdf_signed_and_attachments) ... ok
+test_missing_and_diagnostics (test_evidence_v230.Progress.test_missing_and_diagnostics) ... ok
+test_states_and_immutable (test_evidence_v230.Progress.test_states_and_immutable) ... ok
+test_fetch (test_evidence_v230.Updates.test_fetch) ... ok
+test_invalid (test_evidence_v230.Updates.test_invalid) ... ok
+test_order_and_channel (test_evidence_v230.Updates.test_order_and_channel) ... ok
 
 ----------------------------------------------------------------------
-Ran 43 tests in 2.348s
+Ran 48 tests in 2.609s
 
 OK (skipped=1)
 
-Teste --version: 2.2.1. Smoke GUI não executado: PySide6 ausente no executor.
-Windows, certificados reais e consultas remotas ainda requerem homologação.
+A prova real OTS foi ignorada por falta do cliente no executor. CI Windows/instalador e assinatura real a homologar.

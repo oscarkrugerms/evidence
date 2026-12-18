@@ -11,7 +11,7 @@ if ($Acao -eq 'Selecionar') {
         foreach($c in $store.Certificates) {
             if ($c.HasPrivateKey -and $c.NotBefore -le (Get-Date) -and $c.NotAfter -ge (Get-Date)) {[void]$list.Add($c)}
         }
-        $chosen=[Security.Cryptography.X509Certificates.X509Certificate2UI]::SelectFromCollection($list,'PDFTools Evidence','Escolha o certificado para assinar o dossie.','SingleSelection')
+        $chosen=[Security.Cryptography.X509Certificates.X509Certificate2UI]::SelectFromCollection($list,'Evidence','Escolha o certificado para assinar o dossie.','SingleSelection')
         if ($chosen.Count) {$chosen[0].Thumbprint}
     } finally {$store.Close()}
     exit

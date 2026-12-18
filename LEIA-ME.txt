@@ -1,6 +1,12 @@
-PDFTools Evidence 2.2.1
+Evidence 2.3.0
 ======================
-ATUALIZAÇÃO 2.2.1 — LEIA PRIMEIRO
+ATUALIZAÇÃO 2.3.0 — LEIA PRIMEIRO
+Instalador Windows x64 em homologação, com runtime Python próprio.
+FFmpeg/FFprobe são externos e necessários apenas para vídeo.
+A Central distingue ausência de prova, pendência de bloco, profundidade,
+falhas de consulta e erros de comprovante. A emissão continua bloqueada
+até a nova verificação do compromisso. Verificar atualizações abre a
+página oficial, sem baixar ou instalar código automaticamente.
 Correção 2.2.1: testes leem e gravam explicitamente em UTF-8; saídas OTS
 usam UTF-8. Nenhum dossier anterior é modificado.
 Esta seção prevalece sobre as notas históricas das versões anteriores.

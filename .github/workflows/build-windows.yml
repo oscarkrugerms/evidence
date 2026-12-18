@@ -1,0 +1,86 @@
+name: Instalador Evidence Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'installer/**'
+      - '*.py'
+      - '*.ps1'
+      - '*.cmd'
+      - 'tests/**'
+      - 'requirements.txt'
+      - 'LICENSE'
+      - 'THIRD_PARTY.md'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: '1'
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Python dependencies
+        run: |
+          python -m pip install -r requirements.txt opentimestamps-client
+          python -m pip check
+      - name: Build relocatable payload and test
+        run: python installer/build_payload.py
+      - name: Compile Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $version = python evidence_gui.py --version
+          & $iscc "/DAppVersion=$version" installer/Evidence.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install, verify and uninstall
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem dist/Evidence-*-win64-setup.exe -File | Select-Object -First 1).FullName
+          if (!$exe) { throw 'Missing installer' }
+          $base = Join-Path $env:LOCALAPPDATA 'PDFTools\Evidence'
+          $dossier = Join-Path $base 'EV-test-preserve'
+          New-Item -ItemType Directory -Force -Path $dossier | Out-Null
+          Set-Content -LiteralPath (Join-Path $dossier 'sentinel.txt') -Value preserved
+          Set-Content -LiteralPath (Join-Path $base 'preferences-v2.json') -Value '{}'
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install-evidence.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { if (Test-Path install-evidence.log) { Get-Content install-evidence.log }; throw "Setup exit $($p.ExitCode)" }
+          & (Join-Path $base 'runtime\python.exe') (Join-Path $base 'evidence_gui.py') --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $base 'runtime\python.exe') (Join-Path $base 'evidence_gui.py') --smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $uninstall = (Get-ChildItem $base -Filter 'unins*.exe' -File | Select-Object -First 1).FullName
+          if (!$uninstall) { throw 'Missing uninstaller' }
+          $u = Start-Process $uninstall -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Uninstall exit $($u.ExitCode)" }
+          if (!(Test-Path (Join-Path $dossier 'sentinel.txt')) -or !(Test-Path (Join-Path $base 'preferences-v2.json'))) { throw 'Data preservation failed' }
+          if ((Get-Content -LiteralPath (Join-Path $dossier 'sentinel.txt')) -ne 'preserved') { throw 'Evidence altered' }
+          if (Test-Path (Join-Path $base 'evidence_gui.py')) { throw 'Program was not removed' }
+          $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $([IO.Path]::GetFileName($exe))" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Evidence-Windows-x64
+          path: |
+            dist/Evidence-*-win64-setup.exe
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

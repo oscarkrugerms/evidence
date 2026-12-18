@@ -27,7 +27,7 @@ def parsed(path):
     if p.returncode:raise ValueError(p.stderr[-1000:] or "Comprovante inválido")
     return json.loads(p.stdout)
 def get(base,route):
-    req=Request(base+route,headers={"User-Agent":"PDFTools-Evidence/2.2.1","Accept":"text/plain"})
+    req=Request(base+route,headers={"User-Agent":"Evidence/2.3.0","Accept":"text/plain"})
     with urlopen(req,timeout=8) as r:
         if not r.geturl().startswith(base+"/"):raise ValueError("Redirecionamento inesperado")
         data=r.read(4097)

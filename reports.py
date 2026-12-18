@@ -92,7 +92,7 @@ def publish(s, pdf_only=None, final_fields=None):
     table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}td,th{padding:8px;border-bottom:1px solid #d9e0e5;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#18354c;color:white}
     figure{margin:20px 0;break-inside:avoid}img{max-width:100%;max-height:680px;object-fit:contain;border:1px solid #d9e0e5}figcaption{font-size:13px}.note{background:#fbf3eb;padding:10px;border-left:3px solid #a66a42;white-space:pre-wrap}.fine{font-size:12px;color:#516575;overflow-wrap:anywhere}a{color:#18354c}
     @page{size:A4;margin:14mm}@page wide{size:A4 landscape;margin:12mm}@media print{body{background:white}main{margin:0;padding:0;max-width:none}header{print-color-adjust:exact}thead{display:table-header-group}figure.wide{page:wide;break-before:page}.capture{break-before:page}.capture img{max-height:175mm}.wide img{max-height:135mm}tr{break-inside:avoid}}
-    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>PDFTools Evidence {VERSION}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
+    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>Evidence {VERSION}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
     for k,v in fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
     h.append('</dl><h2>Integridade e referência temporal</h2><dl>')
     for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
@@ -137,7 +137,7 @@ def publish(s, pdf_only=None, final_fields=None):
         t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e5edf2")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f5f7f8")]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
         return t
     pw,ph=A4;lw,lh=landscape(A4);width=pw-84
-    story=[p("Relatório de coleta de evidências digitais","Navy"),p("PDFTools Evidence "+VERSION+(" | Emissão definitiva" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
+    story=[p("Relatório de coleta de evidências digitais","Navy"),p("Evidence "+VERSION+(" | Emissão definitiva" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
            table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields],[145,width-145]),p("Integridade e referência temporal","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in time_fields],[145,width-145]),p("Observações gerais","Section")]
     for n in general:story.append(p(note_text(n),"Note"))
     if not general:story.append(p("Nenhuma observação geral registrada."))

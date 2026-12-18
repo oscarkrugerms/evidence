@@ -1,10 +1,10 @@
-# PDFTools Evidence
+# Evidence
 
 [![Testes](https://github.com/oscarkrugerms/evidence/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarkrugerms/evidence/actions/workflows/ci.yml) [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 2.2.1 — em homologação no Windows.
+**Versão atual:** 2.3.0 — em homologação no Windows.
 
 ## Recursos
 
@@ -18,6 +18,15 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 ## Instalação
 
+Evidence é gratuito e não requer conta. A distribuição Windows x64 está em homologação.
+
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.3.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
+- **Atualizações:** use o botão Verificar atualizações; somente consulta o GitHub e abre a página oficial se você autorizar. Não baixa nem executa código automaticamente.
+- **Desinstalação:** pela lista de aplicativos do Windows, para instalações realizadas pelo EXE. O desinstalador arquiva os arquivos do programa; não apaga dossiês, preferências ou o ambiente virtual anterior.
+
+### Instalação a partir do código
+
 Python 3.12 no Windows 11. FFmpeg/FFprobe são usados para vídeo.
 
 Extraia o pacote de distribuição em uma pasta temporária, feche a versão anterior e execute:
@@ -26,7 +35,7 @@ Extraia o pacote de distribuição em uma pasta temporária, feche a versão ant
 python install_evidence.py
 ```
 
-O instalador mantém um backup técnico e utiliza o ambiente virtual exclusivo de `%LOCALAPPDATA%/PDFTools/Evidence`. Não modifica dossiês nem outras ferramentas PDFTools.
+O instalador mantém um backup técnico e utiliza o runtime próprio ou o ambiente virtual exclusivo de `%LOCALAPPDATA%/PDFTools/Evidence`. Não modifica dossiês nem outras ferramentas PDFTools.
 
 Para iniciar a aplicação instalada, use `Abrir-Evidence.cmd` ou `python evidence_gui.py` no ambiente virtual correspondente.
 
@@ -43,7 +52,7 @@ python -m unittest discover -s tests -v
 python evidence_gui.py --smoke
 ```
 
-A versão 2.2.1 corrige a codificação UTF-8 dos testes e dos subprocessos OTS no Windows. Consulte TESTES.txt para os resultados locais. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
+A versão 2.3.0 distingue estados do compromisso de coleta e permite consultar atualizações. Consulte TESTES.txt para os resultados locais e GitHub Actions para os resultados da compilação Windows. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
 
 ## Segurança e contribuição
 
@@ -52,6 +61,10 @@ Nunca inclua dossiês de clientes, capturas reais, vídeos, certificados, chaves
 O código próprio do Evidence é disponibilizado gratuitamente sob a [licença MIT](LICENSE), inclusive para uso comercial, modificação e redistribuição, preservados os avisos da licença. As dependências externas conservam suas próprias licenças. Nenhuma assinatura mensal é exigida pelo Evidence.
 
 Consulte [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) e [CHANGELOG.md](CHANGELOG.md). Disponibilize apenas dados fictícios em contribuições e relatos públicos.
+
+## Dependências e distribuição
+
+Veja [THIRD_PARTY.md](THIRD_PARTY.md) para referências de código e licenças das dependências empacotadas.
 
 ## Referências
 

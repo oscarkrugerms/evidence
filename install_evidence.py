@@ -1,34 +1,54 @@
-"""Update only Evidence; test before touching active files."""
-import os, sys, shutil, subprocess, uuid, hashlib
+"""Install only Evidence; test, back up and roll back code/runtime on failure."""
+import argparse, os, sys, shutil, subprocess, uuid
 from datetime import datetime
 from pathlib import Path
-from core import Lock, hashfile
-FILES=("blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py")
+from core import Lock, hashfile, VERSION
+
+FILES=("blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
 LEGACY=("evidence_core.py","native_capture.py","tests/test_evidence.py")
-def run(*args,**kw): subprocess.run(list(map(str,args)),check=True,**kw)
+
+def run(*args,**kw):
+    subprocess.run(list(map(str,args)),check=True,**kw)
+
 def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--portable-runtime", action="store_true", help="Use the runtime shipped in the official setup payload.")
+    args=parser.parse_args()
     if os.name!="nt":raise RuntimeError("Instalador destinado ao Windows")
     src=Path(__file__).resolve().parent
     base=Path(os.environ["LOCALAPPDATA"])/"PDFTools"/"Evidence"
     base.mkdir(parents=True,exist_ok=True)
     if src==base:raise ValueError("Extraia em pasta temporária, não no aplicativo.")
+    if any(not (src/n).is_file() for n in FILES):raise ValueError("Pacote incompleto.")
     lock=Lock(base/".app.lock")
+    stage=None
     try:
-        py=base/".venv/Scripts/python.exe"
-        if not py.is_file():run(sys.executable,"-m","venv",base/".venv")
-        run(py,"-m","pip","install","-r",src/"requirements.txt")
-        try:run(py,"-m","pip","install","opentimestamps-client")
-        except subprocess.CalledProcessError:print("AVISO: cliente OTS não instalado; selagem local disponível.")
+        runtime=base/"runtime"
+        if args.portable_runtime:
+            bundled=src/"runtime"
+            if Path(sys.executable).resolve()!= (bundled/"python.exe").resolve() or not (bundled/"pythonw.exe").is_file():
+                raise ValueError("Runtime do instalador inválido.")
+            stage=base/(".runtime-new-"+uuid.uuid4().hex)
+            shutil.copytree(bundled,stage)
+            py=stage/"python.exe"
+        else:
+            py=runtime/"python.exe" if (runtime/"python.exe").is_file() else base/".venv/Scripts/python.exe"
+            if not py.is_file():run(sys.executable,"-m","venv",base/".venv")
+            run(py,"-m","pip","install","-r",src/"requirements.txt")
+            try:run(py,"-m","pip","install","opentimestamps-client")
+            except subprocess.CalledProcessError:print("AVISO: cliente OTS não instalado; selagem local disponível.")
         run(py,"-m","pip","check")
         try:run(py,src/"ots_windows.py","--self-test")
-        except subprocess.CalledProcessError:print("AVISO: inicialização OTS falhou; confira diagnóstico acima. Coleta local preservada.")
+        except subprocess.CalledProcessError:
+            if args.portable_runtime:raise
+            print("AVISO: inicialização OTS falhou; confira diagnóstico acima. Coleta local preservada.")
         env=os.environ.copy()
         from recording import locate
         try:
             ff,_=locate();env["PATH"]=str(ff.parent)+os.pathsep+env.get("PATH","")
         except RuntimeError:print("AVISO: FFmpeg não localizado; modo prints disponível.")
         run(py,"-m","unittest","discover","-s","tests","-v",cwd=src,env=env)
-        run(py,src/"evidence_gui.py","--smoke")
+        run(py,src/"evidence_gui.py","--smoke",timeout=60)
         backup=base/"backups"/("pre-v2-"+datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8])
         backup.mkdir(parents=True)
         touched=tuple(dict.fromkeys(FILES+LEGACY))
@@ -36,19 +56,29 @@ def main():
             if (base/n).is_file():
                 (backup/n).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(base/n,backup/n)
                 if hashfile(base/n)!=hashfile(backup/n):raise RuntimeError("Falha no backup: "+n)
-        def install(n):
-            (base/n).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src/n,base/n)
-            if hashfile(base/n)!=hashfile(src/n):raise RuntimeError("Falha na cópia: "+n)
+        old_runtime_moved=False
+        new_runtime_moved=False
         try:
-            for n in FILES:install(n)
+            if stage:
+                if runtime.exists():
+                    runtime.rename(backup/"runtime");old_runtime_moved=True
+                stage.rename(runtime);new_runtime_moved=True;stage=None
+                py=runtime/"python.exe"
+            for n in FILES:
+                (base/n).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src/n,base/n)
+                if hashfile(base/n)!=hashfile(src/n):raise RuntimeError("Falha na cópia: "+n)
             for n in LEGACY:(base/n).unlink(missing_ok=True)
             run(py,base/"evidence_gui.py","--version")
         except BaseException:
             for n in touched:
                 if (backup/n).is_file():shutil.copy2(backup/n,base/n)
                 else:(base/n).unlink(missing_ok=True)
+            if new_runtime_moved:runtime.rename(backup/"runtime-falhou")
+            if old_runtime_moved:(backup/"runtime").rename(runtime)
             raise
         print("Backup verificado:",backup)
-        print("Evidence 2.2.1 instalado:",base)
-    finally:lock.close()
+        print(f"Evidence {VERSION} instalado:",base)
+    finally:
+        if stage and stage.exists():shutil.rmtree(stage)
+        lock.close()
 if __name__=="__main__":main()
