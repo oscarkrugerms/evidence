@@ -1,5 +1,7 @@
 # PDFTools Evidence
 
+[![Testes](https://github.com/oscarkrugerms/evidence/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarkrugerms/evidence/actions/workflows/ci.yml) [![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
+
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
 **Versão atual:** 2.2.1 — em homologação no Windows.
@@ -47,7 +49,9 @@ A versão 2.2.1 corrige a codificação UTF-8 dos testes e dos subprocessos OTS 
 
 Nunca inclua dossiês de clientes, capturas reais, vídeos, certificados, chaves privadas ou preferências locais no Git. Utilize somente dados fictícios em testes. O arquivo `.gitignore` é uma camada adicional, não substitui a revisão de todos os arquivos antes de publicar.
 
-Não há licença pública de distribuição definida neste momento.
+O código próprio do Evidence é disponibilizado gratuitamente sob a [licença MIT](LICENSE), inclusive para uso comercial, modificação e redistribuição, preservados os avisos da licença. As dependências externas conservam suas próprias licenças. Nenhuma assinatura mensal é exigida pelo Evidence.
+
+Consulte [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) e [CHANGELOG.md](CHANGELOG.md). Disponibilize apenas dados fictícios em contribuições e relatos públicos.
 
 ## Referências
 
