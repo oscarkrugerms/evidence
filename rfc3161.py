@@ -189,7 +189,7 @@ def verify_crl(raw,root,leaf,at=None):
         except ValueError as e:
             if re.search(r"error 23 at 0 depth lookup: certificate revoked",str(e),re.I):state="revogado_na_crl"
             else:raise
-    return {"estado":state,"consulta_utc":at,"sha256_crl":hashlib.sha256(raw).hexdigest(),"periodo_crl":dates.strip()}
+    return {"estado":state,"consulta_utc":at,"sha256_crl":hashlib.sha256(raw).hexdigest(),"periodo_crl":"\n".join(dates.strip().splitlines())}
 
 def consult_crl(parts):
     at=datetime.now(timezone.utc).isoformat()
@@ -197,3 +197,13 @@ def consult_crl(parts):
         raw=fetch(CRL_URL)
         return verify_crl(raw,parts["raiz.pem"],parts["tsa.pem"],at),raw
     except Exception as e:return {"estado":"indisponivel","consulta_utc":at,"detalhe":str(e)[:500]},None
+
+
+def equivalent_crl(actual,recorded):
+    # Preserve every other signed field and compare only Windows CRLF / Unix LF equivalently.
+    def normalized(d):
+        d=dict(d)
+        if isinstance(d.get("periodo_crl"),str):
+            d["periodo_crl"]=d["periodo_crl"].replace("\r\n","\n")
+        return d
+    return normalized(actual)==normalized(recorded)

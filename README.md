@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 2.6.1 — em homologação no Windows.
+**Versão atual:** 2.6.2 — em homologação no Windows.
 
 ## Recursos
 
@@ -20,7 +20,7 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.6.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.6.2-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
 - **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
@@ -98,3 +98,7 @@ A emissão 2.6.0 também publica Evidencias.zip ao lado do PDF assinado, com tod
 ### Relatório narrativo (2.6.1)
 
 A emissão assinada apresenta declaração institucional antes da linha do tempo e anexos técnicos; a redação depende dos registros e verificações efetivos. Cada emissão gera um ZIP exclusivo, por exemplo `EvidenciasID03ae75f98b1042cd.zip`, com 16 caracteres hexadecimais aleatórios e SHA-256 incorporado ao PDF. O verificador continua aceitando os ZIPs legados Evidencias.zip.
+
+### Emissão e organização (2.6.2)
+
+Com FreeTSA e assinatura habilitadas, o encerramento preserva a coleta, solicita o certificado e emite PDF e ZIP sem abrir a Central. Cancelamento ou indisponibilidade mantém a sessão recuperável para emissão posterior. A pasta principal contém Relatorio-assinado.pdf, o ZIP exclusivo e MP4 se escolhido; HTML e relatórios originais ficam na auditoria. Cópias provisórias antigas só são removidas se idênticas às preservadas. PDFs anteriores não são reescritos. A CRL aceita CRLF/LF equivalentes sem relaxar a verificação criptográfica. MP4 reúne segmentos MKV sem recodificar, preservando os originais.

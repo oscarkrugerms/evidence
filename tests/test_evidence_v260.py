@@ -79,3 +79,32 @@ class Editorial(unittest.TestCase):
             p=Path(td)/next(iter(names));p.write_bytes(b"previous")
             with self.assertRaises(FileExistsError):put(p,data=b"new",exact=True)
             self.assertEqual(p.read_bytes(),b"previous")
+
+    def test_crl_windows_legacy(self):
+        from rfc3161 import equivalent_crl
+        current={"estado":"sem_revogacao_na_crl","periodo_crl":"lastUpdate=a\nnextUpdate=b","sha256_crl":"abc"}
+        legacy={**current,"periodo_crl":"lastUpdate=a\r\nnextUpdate=b"}
+        self.assertTrue(equivalent_crl(current,legacy))
+        for field in ("estado","sha256_crl","periodo_crl"):
+            self.assertFalse(equivalent_crl(current,{**legacy,field:"tampered"}))
+    def test_auto_emission_modes_and_cancel(self):
+        from finalizacao import after_collection
+        from unittest.mock import Mock
+        runner=lambda fn:fn()
+        root=Path("dossier")
+        with patch("finalizacao.prepare") as prep,patch("finalizacao.finalize",return_value=Path("signed.pdf")) as final:
+            choose=Mock(return_value="thumb")
+            r=after_collection(root,True,False,True,choose,runner)
+            self.assertEqual(r["estado"],"emitido")
+            final.assert_called_once_with(root,"thumb",mode="imediato")
+            prep.assert_called_once_with(root,True,bitcoin=False,tsa_enabled=True)
+            final.reset_mock()
+            self.assertEqual(after_collection(root,True,True,True,lambda:"",runner)["estado"],"adiado")
+            final.assert_not_called()
+            choose.reset_mock()
+            self.assertEqual(after_collection(root,True,False,False,choose,runner)["estado"],"preservado")
+            self.assertEqual(after_collection(root,False,True,True,choose,runner)["estado"],"preservado")
+            choose.assert_not_called()
+            final.assert_not_called()
+            with patch("finalizacao.finalize",side_effect=ValueError("indisponível")):
+                with self.assertRaises(ValueError):after_collection(root,True,False,True,lambda:"thumb",runner)

@@ -199,10 +199,12 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         scale=min((W-84)/w,(H-205)/hh)
         story.append(Image(str(path),width=w*scale,height=hh*scale))
         for n in notes:story.append(p(note_text(n),"Note"))
-    for x in selected:
-        e=x["event"];image_page(e,labels[e["seq"]],metadata(x),x["notes"])
-        if x["context"]:image_page(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição. A região selecionada está identificada no diário.",[])
-    story.extend([NextPageTemplate("portrait"),PageBreak(),p("Anexo técnico","Navy"),p("Cronologia de eventos","Section")])
+    if not executive:
+        for x in selected:
+            e=x["event"];image_page(e,labels[e["seq"]],metadata(x),x["notes"])
+            if x["context"]:image_page(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição. A região selecionada está identificada no diário.",[])
+    if not executive:story.extend([NextPageTemplate("portrait"),PageBreak(),p("Anexo técnico","Navy")])
+    story.append(p("Cronologia de eventos","Section"))
     for e in s.events:story.append(p(f'{e["seq"]:03d} | {br(e["local"])} | {LABELS.get(e["tipo"],e["tipo"])} | {detail(e)}',"Small"))
     story.append(p("Inventário e integridade","Section"))
     for e in s.events:
@@ -211,13 +213,17 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
         story.extend([p(label+" · "+dd["arquivo"]),p("SHA-256: "+dd["sha256"],"Small"),Spacer(1,5)])
     story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim if not executive else "Os registros e os comprovantes técnicos são apresentados nas páginas de validação. A integridade é conferida em relação ao manifesto e aos compromissos."),p("Consulte Eventos.jsonl e SHA256SUMS.txt."+(" O MP4 é derivado dos segmentos MKV." if derived else ""))])
+    if executive:
+        for x in selected:
+            e=x["event"];image_page(e,labels[e["seq"]],metadata(x),x["notes"])
+            if x["context"]:image_page(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição. A região selecionada está identificada no diário.",[])
     target=Path(pdf_only) if pdf_only is not None else root/"Relatorio.pdf"
     tmp=target.with_suffix(".pdf.tmp")
     def footer(c,doc):
         W,H=c._pagesize
         c.setStrokeColor(colors.HexColor(COPPER));c.line(42,H-29,W-42,H-29);c.line(42,38,W-42,38)
         c.setFont("Helvetica",8);c.setFillColor(colors.HexColor(NAVY));c.drawString(42,26,root.name);c.drawRightString(W-42,26,str(doc.page))
-    doc=BaseDocTemplate(str(tmp),pagesize=A4,title="Relatório de coleta de evidências digitais")
+    doc=BaseDocTemplate(str(tmp),pagesize=A4,title="Relatório de aquisição e preservação de evidências digitais",author=str(d.get("operador","Não informado")),creator="Evidence "+VERSION,subject="Sessão "+root.name)
     for name,(W,H) in (("portrait",A4),("wide",landscape(A4))):
         doc.addPageTemplates(PageTemplate(id=name,frames=[Frame(42,52,W-84,H-100,leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0)],pagesize=(W,H),onPage=footer))
     doc.build(story);tmp.replace(target)

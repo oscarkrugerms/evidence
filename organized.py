@@ -58,7 +58,7 @@ def present(root,seal=None):
         result.append(put(folder/"Relatorio-assinado.pdf",source=selected))
     elif not any(folder.glob("Relatorio-assinado*.pdf")) and not any(folder.glob("Relatorio-definitivo-assinado*.pdf")) and not any(folder.glob("Relatorio-imediato-assinado*.pdf")):
         result.append(put(folder/"Relatorio.pdf",source=root/"Relatorio.pdf"))
-    result.append(put(folder/"Relatorio.html",data=html_copy(root)))
+    # The canonical HTML remains within the immutable audit dossier.
     video=root/"Video"/"Gravacao-consolidada.mp4"
     if video.is_file():result.append(put(folder/"Gravacao.mp4",source=video))
     return result
@@ -83,7 +83,7 @@ def verify_presentation(path):
         stem=re.sub(r" \(\d+\)$","",f.stem)
         if stem in ("Relatorio-definitivo-assinado","Relatorio-imediato-assinado") and f.suffix==".pdf":
             valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-definitivo-assinado.pdf"))
-        elif stem=="Relatorio-assinado" and f.suffix==".pdf":valid=hashfile(f) in signed_hashes
+        elif stem=="Relatorio-assinado" and f.suffix==".pdf":valid=hashfile(f) in signed_hashes or any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-definitivo-assinado.pdf"))
         elif stem=="Relatorio" and f.suffix==".pdf":valid=hashfile(f)==hashfile(root/"Relatorio.pdf")
         elif __import__("editorial").valid_package_name(stem+f.suffix):valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/"+stem+f.suffix))
         elif stem=="Relatorio-consulta" and f.suffix==".html":valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-consulta.html"))
@@ -93,6 +93,27 @@ def verify_presentation(path):
         if not valid:raise ValueError("Cópia de apresentação divergente: "+f.name)
         checks.append(f.name)
     if not any(re.fullmatch(r"Relatorio(?:-definitivo-assinado|-imediato-assinado|-assinado)?(?: \(\d+\))?\.pdf",n) for n in checks):raise ValueError("Cópia PDF principal ausente.")
-    if not any(re.fullmatch(r"Relatorio(?: \(\d+\))?\.html",n) for n in checks):raise ValueError("Cópia HTML principal ausente.")
+    # Legacy outer HTML copies are checked if present, but no longer required.
     if (root/"Video"/"Gravacao-consolidada.mp4").is_file() and not any(re.fullmatch(r"Gravacao(?: \(\d+\))?\.mp4",n) for n in checks):raise ValueError("Cópia MP4 principal ausente.")
     return base+"\nCópias de apresentação conferidas: "+(", ".join(checks) or "nenhuma")+".\nAssinatura e OTS exigem verificação específica do selo."
+
+
+def clean_verified_copies(root):
+    """Only retire exact presentation HTML/PDF duplicates; never edit audit or unknown files."""
+    root=Path(root);folder=outer(root)
+    if folder is None:return []
+    verify(root)
+    removed=[]
+    provisional_hash=hashfile(root/"Relatorio.pdf")
+    html_hash=digest(html_copy(root))
+    final_hashes={hashfile(p) for p in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-consulta.html") if p.is_file() and not p.is_symlink()}
+    for f in folder.iterdir():
+        if f.is_symlink() or not f.is_file():continue
+        stem=re.sub(r" \(\d+\)$","",f.stem)
+        hashes=({provisional_hash} if stem=="Relatorio" and f.suffix==".pdf" else
+                {html_hash} if stem=="Relatorio" and f.suffix==".html" else
+                final_hashes if stem=="Relatorio-consulta" and f.suffix==".html" else set())
+        if hashes and hashfile(f) in hashes:
+            try:f.unlink();removed.append(f.name)
+            except OSError:pass  # Locked presentation copy is retained; signed output stays published.
+    return removed

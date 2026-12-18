@@ -90,7 +90,15 @@ ess_cert_id_alg=sha256
                     body=" ".join(" ".join(pg.extract_text().split()) for pg in PdfReader(pdf).pages)
                     self.assertIn("Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico",body)
                     self.assertIn(package["arquivo"],body)
-                    self.assertIn(package["arquivo"],(pdf.parent/"Relatorio-consulta.html").read_text(encoding="utf-8"))
+                    self.assertFalse((pdf.parent/"Relatorio-consulta.html").exists())
+                    self.assertFalse((pdf.parent/"Relatorio.html").exists())
+                    self.assertEqual(pdf.name,"Relatorio-assinado.pdf")
+                    saved=next(x for x in f.location(s.root).glob("Emissao-*/Relatorio-consulta.html") if package["arquivo"] in x.read_text(encoding="utf-8"))
+                    self.assertEqual(saved.read_bytes(),PdfReader(pdf).attachments["Relatorio-consulta.html"][0])
+                    metadata=PdfReader(pdf).metadata
+                    self.assertEqual(metadata.author,"Fictício")
+                    self.assertEqual(metadata.producer,"Evidence "+__import__("core").VERSION)
+                    self.assertEqual(metadata["/EvidenceSession"],s.root.name)
                     self.assertIn("OK",organized.verify_presentation(organized.outer(s.root)))
                     before=hashfile(pdf)
                 # Synthetic Bitcoin status; real timestamp and CMS are retained.

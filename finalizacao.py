@@ -9,7 +9,7 @@ from blockchain import verify_proof, DEPTH
 import rfc3161 as tsa
 import editorial
 KEY="Finalizacao/Compromisso-coleta.json"
-from organized import outer, original, put
+from organized import outer, original, put, clean_verified_copies
 READY="verificado_duas_fontes"
 def location(root):return supplement(root)/"Finalizacao"
 def plan(root):
@@ -202,12 +202,12 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     from presentation import br
     styles=getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=22,leading=27,textColor=colors.HexColor("#18354c"),spaceAfter=12))
-    styles.add(ParagraphStyle(name="Copper",fontName="Helvetica-Bold",fontSize=13,leading=17,textColor=colors.HexColor("#a66a42"),spaceBefore=13,spaceAfter=6))
-    styles.add(ParagraphStyle(name="Audit",fontName="Helvetica",fontSize=9,leading=12,wordWrap="CJK",spaceAfter=4))
+    styles.add(ParagraphStyle(name="Copper",fontName="Helvetica-Bold",fontSize=13,leading=17,textColor=colors.HexColor("#a66a42"),spaceBefore=9,spaceAfter=4,keepWithNext=True))
+    styles.add(ParagraphStyle(name="Audit",fontName="Helvetica",fontSize=9,leading=11,wordWrap="CJK",spaceAfter=3))
     def p(t,s="Audit"):return Paragraph(escape(str(t)).replace("\n","<br/>"),styles[s])
     def table(rows):
         t=Table([[p(k),p(v)] for k,v in rows],colWidths=[160,351],hAlign="LEFT",splitByRow=1,splitInRow=1)
-        t.setStyle(TableStyle([("ROWBACKGROUNDS",(0,0),(-1,-1),[colors.HexColor("#eaf0f4"),colors.white]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]));return t
+        t.setStyle(TableStyle([("ROWBACKGROUNDS",(0,0),(-1,-1),[colors.HexColor("#eaf0f4"),colors.white]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),2),("BOTTOMPADDING",(0,0),(-1,-1),2)]));return t
     events,head=parse_log((root/"Eventos.jsonl").read_bytes())
     data=events[0]["dados"];env=data.get("ambiente",{})
     rows=[("Identificador",root.name),("Verificação do dossiê",verify(root)),("Encadeamento SHA-256",f"{len(events)} eventos conferidos"),("SHA-256 do manifesto",commit["manifesto_sha256"]),("Hash final de eventos",head),("Versão de aquisição",env.get("versao_evidence","Não registrada")),("Versão de emissão",VERSION),("Área da tela",str(env.get("display","Não registrada"))),("Emissão",br(now()["local"])),("Modalidade",mode)]
@@ -275,9 +275,14 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     if executive:final_rows.append(("FreeTSA — revogação",executive["crl_text"]))
     with tempfile.TemporaryDirectory() as td:
         main=Path(td)/"principal.pdf"
-        publish(SimpleNamespace(root=root,events=events,prev=head,check_registered=lambda:verify(root)),pdf_only=main,final_fields=final_rows,emission_mode=mode,executive=executive,html_path=html_path,html_base=outer(root) or root.parent)
+        publish(SimpleNamespace(root=root,events=events,prev=head,check_registered=lambda:verify(root)),pdf_only=main,final_fields=final_rows,emission_mode=mode,executive=executive,html_path=html_path,html_base=html_path.parent if html_path else root.parent)
         writer=PdfWriter(clone_from=PdfReader(io.BytesIO(main.read_bytes())))
     writer.append(PdfReader(appendix))
+    writer.add_metadata({"/Title":"Relatório de aquisição e preservação de evidências digitais",
+                         "/Author":str(data.get("operador","Não informado")),
+                         "/Creator":"Evidence "+VERSION,"/Producer":"Evidence "+VERSION,
+                         "/Subject":"Sessão "+root.name,"/EvidenceSession":root.name,
+                         "/EvidenceVersion":VERSION})
     if html_path:attachment_data["Relatorio-consulta.html"]=Path(html_path).read_bytes()
     for name,b in attachment_data.items():writer.add_attachment(name,b)
     writer.add_attachment("Compromisso-coleta.json.p7s",manifest_sig)
@@ -353,13 +358,9 @@ def finalize(root,thumb,online=True,mode="imediato"):
         record(emission/"Emissao.json",{"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
         out=outer(root) or root.parent
         put(out/name,source=archive,exact=True)
-        target=put(out/("Relatorio-imediato-assinado.pdf" if mode=="imediato" else pdf.name),source=pdf)
-        put(out/"Relatorio-consulta.html",source=html_path)
-        # Retain original report inside audit; remove only the byte-identical
-        # presentation copy which is no longer the principal document.
-        if outer(root):
-            provisional=out/"Relatorio.pdf"
-            if provisional.is_file() and not provisional.is_symlink() and hashfile(provisional)==hashfile(root/"Relatorio.pdf"):provisional.unlink()
+        target=put(out/"Relatorio-assinado.pdf",source=pdf)
+        # Only retire exact presentation copies after successful signed publication.
+        clean_verified_copies(root)
         # Publish before requesting detached stamps. Submission is bounded
         # and parallel; no wait for blockchain inclusion or confirmations.
         jobs={}
@@ -378,6 +379,19 @@ def finalize(root,thumb,online=True,mode="imediato"):
         record(emission/"Envio-PDF.json",{"hora":now(),"resultado":sent})
         return target
     finally:lock.close()
+def after_collection(root,tsa_enabled,bitcoin,sign_requested,choose,run):
+    """Offer the certificate in the UI thread after preserving the collection.
+    Network and signing operations are delegated to the provided worker runner.
+    Exceptions leave the immutable collection available for later completion.
+    """
+    if tsa_enabled or bitcoin:
+        run(lambda:prepare(root,True,bitcoin=bitcoin,tsa_enabled=tsa_enabled))
+    if tsa_enabled and sign_requested:
+        thumb=choose()
+        if not thumb:return {"estado":"adiado","pdf":None}
+        return {"estado":"emitido","pdf":run(lambda:finalize(root,thumb,mode="imediato"))}
+    return {"estado":"preservado","pdf":None}
+
 def verify_pair(archive, package, manifest_bytes):
     import zipfile
     archive=Path(archive)
@@ -450,7 +464,7 @@ def verify_embedded(pdf,online=False,archive=None):
         if "FreeTSA-CRL.crl" in at:
             prefix=KEY.replace("/","__")+".rfc3161__"
             actual=tsa.verify_crl(one("FreeTSA-CRL.crl"),one(prefix+"raiz.pem"),one(prefix+"tsa.pem"),c["consulta_utc"])
-            if actual!=c:raise ValueError("Consulta CRL divergente")
+            if not tsa.equivalent_crl(actual,c):raise ValueError("Consulta CRL divergente")
             out["freetsa_crl"]=actual
         elif c.get("estado")!="indisponivel":raise ValueError("CRL referenciada ausente")
         else:out["freetsa_crl"]=c

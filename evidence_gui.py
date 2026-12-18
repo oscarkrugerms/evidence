@@ -101,14 +101,14 @@ def gui(smoke=False):
             self.operator=QLineEdit(prefs.get("operator",""));self.case=QLineEdit();self.desc=QPlainTextEdit();self.desc.setPlaceholderText("O que será documentado?");self.desc.setMaximumHeight(95)
             self.dest=QLineEdit(prefs.get("dest",str(Path.home())));dr=QHBoxLayout();dr.addWidget(self.dest);dr.addWidget(button("Escolher…",self.choose))
             self.context=QCheckBox("Preservar também a tela integral ao capturar região");self.context.setChecked(prefs.get("context",False))
-            self.mp4=QCheckBox("Gerar MP4 consolidado ao encerrar (sem áudio)");self.mp4.setChecked(prefs.get("mp4",False))
+            self.mp4=QCheckBox("Gerar um único vídeo MP4 ao encerrar (sem áudio)");self.mp4.setChecked(prefs.get("mp4",False));self.mp4.setToolTip("Reúne os segmentos MKV em um único MP4, sem recodificação. Os segmentos originais e seus hashes são preservados.")
             self.tsa=QCheckBox("Certificação temporal FreeTSA (internet)");self.tsa.setChecked(prefs.get("freetsa",True))
             self.ots=QCheckBox("Bitcoin / OpenTimestamps (opcional; pode demorar)");self.ots.setChecked(prefs.get("bitcoin_optional",False))
             self.ntp=QCheckBox("Consultar referências públicas de horário NTP");self.ntp.setChecked(prefs.get("ntp",True))
-            self.sign=QCheckBox("Preparar emissão assinada (certificado na finalização)");self.sign.setChecked(prefs.get("sign",True))
+            self.sign=QCheckBox("Assinar PDF ao encerrar (FreeTSA; solicitar certificado)");self.sign.setChecked(prefs.get("sign",True))
             self.mode.currentIndexChanged.connect(lambda _:self.options())
             f.addRow("Modalidade",self.mode);f.addRow("Responsável",self.operator);f.addRow("Caso / processo",self.case);f.addRow("Finalidade",self.desc);f.addRow("Pasta do caso",dr);f.addRow("",self.context);f.addRow("",self.mp4);f.addRow("",self.tsa);f.addRow("",self.ots);f.addRow("",self.ntp);f.addRow("",self.sign);l.addWidget(self.form);self.options()
-            warn=QLabel("A coleta abrange todos os monitores. Feche informações alheias ao caso. A ancoragem envia compromissos criptográficos, não imagens. O PDF assinado pode ser emitido na Central após conferência FreeTSA; Bitcoin é opcional.");warn.setWordWrap(True);warn.setObjectName("warning");l.addWidget(warn)
+            warn=QLabel("A coleta abrange todos os monitores. Feche informações alheias ao caso. A ancoragem envia compromissos criptográficos, não imagens. Com FreeTSA e assinatura marcadas, o certificado será solicitado ao encerrar. Bitcoin é opcional.");warn.setWordWrap(True);warn.setObjectName("warning");l.addWidget(warn)
             self.startbtn=button("Iniciar sessão de coleta",self.start,True);l.addWidget(self.startbtn)
             self.status=QLabel("Pronto para iniciar.");self.status.setWordWrap(True);l.addWidget(self.status)
             self.history=QListWidget();l.addWidget(self.history,1)
@@ -338,6 +338,21 @@ def gui(smoke=False):
             buttons.accepted.connect(dlg.accept);buttons.rejected.connect(dlg.reject);layout.addWidget(buttons)
             if not dlg.exec():return [e["seq"] for e in es]
             return [li.item(i).data(Qt.ItemDataRole.UserRole) for i in range(li.count()) if li.item(i).checkState()==Qt.CheckState.Checked]
+        def run_job(self,parent,fn):
+            progress=QProgressDialog("Conferindo registros; aguarde…","",0,0,parent)
+            progress.setWindowTitle("Evidence");progress.setWindowModality(Qt.WindowModality.ApplicationModal)
+            progress.setCancelButton(None);progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
+            progress.setMinimumDuration(0);progress.show()
+            state={}
+            def work():
+                try:state["result"]=fn()
+                except Exception as e:state["error"]=e
+            worker=threading.Thread(target=work);worker.start()
+            loop=QEventLoop();ticker=QTimer()
+            ticker.timeout.connect(lambda:loop.quit() if not worker.is_alive() else None);ticker.start(150)
+            loop.exec();ticker.stop();worker.join();progress.close()
+            if "error" in state:raise state["error"]
+            return state["result"]
         def end(self):
             if not self.s or self.busy:return
             self.busy=True;self.timer.stop();self.bar.hide();self.hot.close();self.show();self.status.setText("Finalizando mídias e relatórios…");QApplication.processEvents()
@@ -360,15 +375,16 @@ def gui(smoke=False):
                     except Exception as e:extra+="\nConsulta temporal incompleta: "+str(e)
                     finally:self.anchors=None
                 status=publish(s);z=export_zip(s.root)
-                try:
-                    remember(s.root)
-                    if self.tsa.isChecked() or self.ots.isChecked():
-                        finalizacao.prepare(s.root,True,bitcoin=self.ots.isChecked(),tsa_enabled=self.tsa.isChecked())
-                        extra+="\nColeta preservada. Na Central de sessões, emita o PDF com FreeTSA ou complemente após confirmação Bitcoin."
-                    elif self.sign.isChecked():
-                        extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível na central."
-                except Exception as e:extra+="\nPreparação da finalização: "+str(e)
                 organized.present(s.root,seal)
+                remember(s.root)
+                try:
+                    self.status.setText("Coleta preservada. Preparando certificação e emissão…");QApplication.processEvents()
+                    result=finalizacao.after_collection(s.root,self.tsa.isChecked(),self.ots.isChecked(),self.sign.isChecked(),assinatura.choose,lambda fn:self.run_job(self,fn))
+                    if result["estado"]=="emitido":extra+="\nPDF assinado e ZIP emitidos: "+str(result["pdf"])
+                    elif result["estado"]=="adiado":extra+="\nAssinatura adiada. Emita posteriormente na Central de sessões."
+                    elif self.tsa.isChecked() or self.ots.isChecked():extra+="\nColeta preservada. Emissão posterior disponível na Central."
+                    elif self.sign.isChecked():extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível."
+                except Exception as e:extra+="\nColeta preservada. Emissão pendente; tente novamente na Central: "+str(e)
                 folder=organized.outer(s.root) or s.root
                 self.status.setText(status+"\n"+str(folder)+extra);QMessageBox.information(self,"Sessão preservada",str(folder)+"\nDocumentos principais na raiz; arquivos técnicos em Auditoria."+extra)
             except Exception as e:
@@ -428,21 +444,7 @@ def gui(smoke=False):
                 if path:
                     try:r=organized.original(path);verify(r);remember(r);fill()
                     except Exception as e:self.error(e)
-            def run_job(fn):
-                progress=QProgressDialog("Conferindo registros; aguarde…","",0,0,dlg)
-                progress.setWindowTitle("Evidence");progress.setWindowModality(Qt.WindowModality.ApplicationModal)
-                progress.setCancelButton(None);progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
-                progress.setMinimumDuration(0);progress.show()
-                state={}
-                def work():
-                    try:state["result"]=fn()
-                    except Exception as e:state["error"]=e
-                worker=threading.Thread(target=work);worker.start()
-                loop=QEventLoop();ticker=QTimer()
-                ticker.timeout.connect(lambda:loop.quit() if not worker.is_alive() else None);ticker.start(150)
-                loop.exec();ticker.stop();worker.join();progress.close()
-                if "error" in state:raise state["error"]
-                return state["result"]
+            def run_job(fn):return self.run_job(dlg,fn)
             def update(bitcoin=False):
                 try:
                     r=selected()

@@ -1,3 +1,10 @@
+Evidence 2.6.2 — emissão imediata, organização e compatibilidade
+
+- FreeTSA + assinatura: certificado solicitado ao encerrar, emissão automática, cancelamento seguro.
+- PDF assinado, ZIP exclusivo e MP4 opcional na raiz; HTML na auditoria.
+- Metadados do PDF, paginação técnica compacta, CRL compatível com CRLF/LF.
+- Dossiês e PDFs legados preservados.
+
 Evidence 2.6.1 — relatório narrativo e ZIP exclusivo
 
 - Redação institucional condicionada aos resultados efetivos de coleta e verificação.

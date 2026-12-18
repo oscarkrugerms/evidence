@@ -1,3 +1,6 @@
+Evidence 2.6.2 — Linux, Python 3.12
+76 testes: 74 passaram, 2 ignorados (OTS e PowerShell Windows). PDF/ZIP real da 2.6.1 verificado integralmente sem modificar os arquivos; quatro carimbos RFC3161, CRL e CMS conferidos. Fluxo de encerramento testado com funções simuladas, incluindo adiamento, cancelamento e falha. Interface e certificados A1/A3 no Windows exigem homologação prática.
+
 Evidence 2.6.1 — Linux, Python 3.12
 73 testes: 71 passaram; 2 ignorados (OTS não instalado e PowerShell Windows). CMS/RFC3161 reais com certificados de teste, duas emissões com ZIPs diferentes, nome/hash conferidos no PDF e HTML, compatibilidade com nome legado e colisões. Prévia PDF renderizada e conferida. Windows, certificados A1/A3 reais e serviço externo exigem homologação.
 
