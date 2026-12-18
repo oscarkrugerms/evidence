@@ -1,0 +1,42 @@
+name: Publicação Evidence 3.0.0 (candidata)
+on:
+  push:
+    branches: [release/publish-3.0.0]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TARGET: f159b1c471c1782fc3595b4fd16d9a450cb007bf
+    steps:
+      - name: Aguardar testes e instalador da revisão exata
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 80); do
+            gh run list --commit "$TARGET" --branch main --event push --limit 20 --json databaseId,name,status,conclusion > runs.json
+            if jq -e '[.[]|select((.name=="Testes Evidence" or .name=="Instalador Evidence Windows") and .status=="completed" and .conclusion!="success")]|length>0' runs.json >/dev/null; then
+              cat runs.json; exit 1
+            fi
+            if jq -e 'any(.[];.name=="Testes Evidence" and .conclusion=="success") and any(.[];.name=="Instalador Evidence Windows" and .conclusion=="success")' runs.json >/dev/null; then break; fi
+            sleep 30
+          done
+          jq -e 'any(.[];.name=="Testes Evidence" and .conclusion=="success") and any(.[];.name=="Instalador Evidence Windows" and .conclusion=="success")' runs.json
+          run=$(jq -r '.[]|select(.name=="Instalador Evidence Windows" and .conclusion=="success")|.databaseId' runs.json | head -1)
+          gh run download "$run" -n Evidence-Windows-x64 -D dist
+          cd dist
+          test -f Evidence-3.0.0-win64-setup.exe
+          test -f SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Publicar release candidata com binário verificado
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v3.0.0 >/dev/null 2>&1; then echo "Release existente; não sobrescrever."; exit 1; fi
+          gh release create v3.0.0 dist/Evidence-3.0.0-win64-setup.exe dist/SHA256SUMS.txt --target "$TARGET" --title "Evidence 3.0.0 — candidata" --prerelease --notes "Pacote integrado: coleta web remota FreeTSA, Edge local, importação HTML/WACZ, HTTP/TLS, OCSP, verificador PDF/ZIP/MP4 e documentação bilíngue. Preserve dossiês; captura online e certificados A1/A3 reais ainda exigem homologação. FFmpeg, OpenSSL e Edge externos. Consulte GUIA.md e METHODOLOGY.md na revisão da versão."
