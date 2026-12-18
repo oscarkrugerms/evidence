@@ -1,0 +1,135 @@
+"""FFmpeg recorder: independent Matroska segments, no audio."""
+import ctypes, os, shutil, subprocess, time, json
+from pathlib import Path
+def locate():
+    env=Path(os.environ.get("LOCALAPPDATA","."))/"FFmpeg"
+    candidates=sorted(env.rglob("ffmpeg.exe")) if env.is_dir() else []
+    for p in candidates + ([Path(shutil.which("ffmpeg"))] if shutil.which("ffmpeg") else []):
+        probe=p.with_name("ffprobe"+p.suffix)
+        if p.is_file() and probe.is_file(): return p,probe
+    raise RuntimeError("FFmpeg/FFprobe não encontrados. Verifique LOCALAPPDATA/FFmpeg.")
+def bounds():
+    if os.name!="nt": raise RuntimeError("Captura direta requer Windows")
+    u=ctypes.windll.user32
+    return tuple(u.GetSystemMetrics(i) for i in (76,77,78,79))
+def commands(ffmpeg,rect,seconds=15,fps=12):
+    x,y,w,h=rect
+    return [str(ffmpeg),"-hide_banner","-loglevel","warning","-f","gdigrab","-framerate",str(fps),
+            "-draw_mouse","1","-offset_x",str(x),"-offset_y",str(y),"-video_size",f"{w}x{h}","-i","desktop",
+            "-an","-c:v","libx264","-preset","ultrafast","-crf","18","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2",
+            "-pix_fmt","yuv420p","-g",str(seconds*fps),"-force_key_frames",f"expr:gte(t,n_forced*{seconds})",
+            "-f","segment","-segment_time",str(seconds),"-reset_timestamps","1","-segment_format","matroska",
+            "-n","Video/Segmento-%06d.mkv"]
+def job_for(proc):
+    # Kill on close: no orphan recorder after app crash.
+    from ctypes import wintypes as W
+    class Basic(ctypes.Structure):
+        _fields_=[("PerProcessUserTimeLimit",ctypes.c_longlong),("PerJobUserTimeLimit",ctypes.c_longlong),
+        ("LimitFlags",W.DWORD),("MinimumWorkingSetSize",ctypes.c_size_t),("MaximumWorkingSetSize",ctypes.c_size_t),
+        ("ActiveProcessLimit",W.DWORD),("Affinity",ctypes.c_size_t),("PriorityClass",W.DWORD),("SchedulingClass",W.DWORD)]
+    class Counters(ctypes.Structure): _fields_=[(n,ctypes.c_ulonglong) for n in ("ReadOperationCount","WriteOperationCount","OtherOperationCount","ReadTransferCount","WriteTransferCount","OtherTransferCount")]
+    class Extended(ctypes.Structure):
+        _fields_=[("BasicLimitInformation",Basic),("IoInfo",Counters),("ProcessMemoryLimit",ctypes.c_size_t),
+                  ("JobMemoryLimit",ctypes.c_size_t),("PeakProcessMemoryUsed",ctypes.c_size_t),("PeakJobMemoryUsed",ctypes.c_size_t)]
+    k=ctypes.WinDLL("kernel32",use_last_error=True)
+    k.CreateJobObjectW.argtypes=[ctypes.c_void_p,W.LPCWSTR]; k.CreateJobObjectW.restype=W.HANDLE
+    k.SetInformationJobObject.argtypes=[W.HANDLE,ctypes.c_int,ctypes.c_void_p,W.DWORD]; k.SetInformationJobObject.restype=W.BOOL
+    k.AssignProcessToJobObject.argtypes=[W.HANDLE,W.HANDLE]; k.AssignProcessToJobObject.restype=W.BOOL
+    k.CloseHandle.argtypes=[W.HANDLE]; k.CloseHandle.restype=W.BOOL
+    h=k.CreateJobObjectW(None,None)
+    if not h: raise ctypes.WinError(ctypes.get_last_error())
+    info=Extended(); info.BasicLimitInformation.LimitFlags=0x2000
+    if not k.SetInformationJobObject(h,9,ctypes.byref(info),ctypes.sizeof(info)) or not k.AssignProcessToJobObject(h,int(proc._handle)):
+        error=ctypes.get_last_error(); k.CloseHandle(h); raise ctypes.WinError(error)
+    return lambda:k.CloseHandle(h)
+def probe_video(probe,p):
+    try:
+        r=subprocess.run([str(probe),"-v","error","-show_entries","format=duration:stream=codec_type,width,height","-of","json",str(p)],
+          capture_output=True,timeout=20,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        d=json.loads(r.stdout)
+        valid=not r.returncode and any(s.get("codec_type")=="video" for s in d.get("streams",[]))
+        return {"legivel_ffprobe":valid,"duracao_s":d.get("format",{}).get("duration"),"streams":d.get("streams",[])}
+    except Exception as e: return {"legivel_ffprobe":False,"erro":str(e)}
+class Recorder:
+    def __init__(self,s,rect):
+        self.s=s; self.ff,self.probe=locate(); self.proc=None; self.release=None; self.closed=False
+        self.cmd=commands(self.ff,rect)
+    def start(self):
+        self.s.event("gravacao_solicitada",comando=self.cmd,audio=False,segmentos_s=15)
+        self.log=(self.s.root/"FFmpeg.log").open("xb")
+        try:
+            self.proc=subprocess.Popen(self.cmd,cwd=self.s.root,stdin=subprocess.PIPE,stdout=self.log,stderr=self.log,
+                                       creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            if os.name=="nt": self.release=job_for(self.proc)
+            self.s.event("gravacao_processo_iniciado",pid=self.proc.pid)
+        except BaseException:
+            if self.proc and self.proc.poll() is None: self.proc.kill(); self.proc.wait()
+            if self.release: self.release()
+            self.log.close(); self.closed=True
+            raise
+    def collect(self,final=False):
+        ps=sorted((self.s.root/"Video").glob("Segmento-*.mkv"))
+        for p in (ps if final else ps[:-1]):
+            n=p.relative_to(self.s.root).as_posix()
+            if n not in self.s.registered():
+                self.s.register(n,"segmento_video",**probe_video(self.probe,p))
+    def stop(self,requested=True):
+        if self.closed:return
+        forced=False
+        try:
+            if self.proc.poll() is None:
+                try:self.proc.stdin.write(b"q\n");self.proc.stdin.flush()
+                except (OSError,ValueError):pass
+                try:self.proc.wait(timeout=12)
+                except subprocess.TimeoutExpired:
+                    forced=True;self.proc.kill();self.proc.wait(timeout=10)
+        finally:
+            if self.release:self.release();self.release=None
+            if self.proc.stdin:self.proc.stdin.close()
+            self.log.close();self.closed=True
+        self.collect(True)
+        self.s.register("FFmpeg.log","log_gravacao")
+        self.s.event("gravacao_encerrada",codigo=self.proc.returncode,forcada=forced,solicitada=requested)
+        if forced or self.proc.returncode!=0 or not requested or not any(e["tipo"]=="segmento_video" for e in self.s.events):
+            self.s.event("falha_gravacao",motivo="Gravação não concluída normalmente ou sem segmentos. Consulte log.")
+
+def consolidate_mp4(s):
+    """Remux the registered, contiguous, readable MKV segments. No source edits."""
+    import re, uuid
+    from core import hashfile
+    ff,probe=locate()
+    es=sorted((e["dados"] for e in s.events if e["tipo"]=="segmento_video"),key=lambda d:d["arquivo"])
+    if not es:raise ValueError("Nenhum segmento registrado para consolidar.")
+    if any(e["tipo"]=="falha_gravacao" for e in s.events):
+        raise ValueError("Gravação interrompida: preserve os segmentos sem produzir um vídeo contínuo.")
+    for i,d in enumerate(es):
+        if d["arquivo"]!=f"Video/Segmento-{i:06d}.mkv" or not d.get("legivel_ffprobe"):
+            raise ValueError("Segmentos ausentes, fora de ordem ou ilegíveis.")
+        if hashfile(s.root/d["arquivo"])!=d["sha256"]:raise ValueError("Segmento divergente.")
+    target=s.root/"Video/Gravacao-consolidada.mp4"
+    if target.exists():raise FileExistsError(target)
+    tag=uuid.uuid4().hex
+    listing=s.root/("concat-"+tag+".txt");tmp=s.root/"Video"/("derivado-"+tag+".mp4")
+    try:
+        with listing.open("x",encoding="ascii",newline="\n") as f:
+            for d in es:f.write("file '"+d["arquivo"]+"'\n")
+        cmd=[str(ff),"-hide_banner","-loglevel","error","-xerror","-f","concat","-safe","1","-i",listing.name,
+             "-map","0:v:0","-c:v","copy","-an","-movflags","+faststart","-n",tmp.relative_to(s.root).as_posix()]
+        r=subprocess.run(cmd,cwd=s.root,capture_output=True,timeout=1800,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        if r.returncode:raise RuntimeError(r.stderr.decode("utf-8","replace")[-1500:])
+        info=probe_video(probe,tmp)
+        if not info["legivel_ffprobe"]:raise RuntimeError("MP4 resultante ilegível.")
+        # Preserve all source files; reject an unexpectedly short output.
+        try:expected=sum(float(d["duracao_s"]) for d in es);actual=float(info["duracao_s"])
+        except (ValueError,TypeError):raise RuntimeError("Duração não verificável.")
+        if abs(expected-actual)>max(0.5,len(es)*0.12):raise RuntimeError("Duração do MP4 diverge dos segmentos.")
+        with target.open("xb") as out:
+            try:
+                with tmp.open("rb") as inp:shutil.copyfileobj(inp,out)
+                out.flush();os.fsync(out.fileno())
+            except BaseException:
+                out.close();target.unlink(missing_ok=True);raise
+        return s.register(target.relative_to(s.root).as_posix(),"video_derivado",metodo="Remux H.264 sem recodificação",
+                          fontes=[{"arquivo":d["arquivo"],"sha256":d["sha256"]} for d in es],**info)
+    finally:
+        listing.unlink(missing_ok=True);tmp.unlink(missing_ok=True)

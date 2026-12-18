@@ -1,0 +1,177 @@
+"""Editorial report. Only derived views are selected; original media never change."""
+import html, json, shutil, statistics
+from pathlib import Path
+from xml.sax.saxutils import escape
+from core import VERSION, LIMIT, atomic, manifest, verify
+from presentation import model, br, acquisition, duration, MODES
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.platypus import BaseDocTemplate, PageTemplate, Frame, Paragraph, Spacer, Image, PageBreak, NextPageTemplate, Table, TableStyle
+from PIL import Image as PILImage
+NAVY="#18354c";COPPER="#a66a42"
+LABELS={"inicio":"Início da sessão","captura":"Captura direta","gravacao_solicitada":"Gravação solicitada","gravacao_processo_iniciado":"Processo de gravação iniciado",
+"segmento_video":"Segmento de vídeo preservado","gravacao_encerrada":"Gravação encerrada","encerramento":"Encerramento administrativo",
+"encerramento_recuperado":"Encerramento por recuperação","interrupcao":"Interrupção","falha_gravacao":"Falha de gravação","observacao":"Observação do operador",
+"artefato_recuperado":"Artefato recuperado","diario_parcial":"Diário parcial preservado","falha_captura":"Falha/cancelamento de captura",
+"fim_coleta":"Fim da coleta","selecao_relatorio":"Seleção de registros no relatório","video_derivado":"MP4 derivado dos segmentos","falha_mp4":"Falha na consolidação MP4","log_gravacao":"Log da gravação preservado","selagem_planejada":"Opções de selagem registradas"}
+def description(e,labels):
+    d=e["dados"];typ=e["tipo"]
+    if typ=="inicio":return MODES.get(d.get("modo"),d.get("modo",""))
+    if typ=="captura":return labels.get(e["seq"],"Tela integral de contexto")+" — aquisição: "+br(acquisition(e))
+    if typ=="selecao_relatorio":return ", ".join(labels.get(i,str(i)) for i in d["capturas_seq"]) or "Sem imagens destacadas (originais preservados)"
+    if typ=="observacao":
+        scope={"sessao":"Sessão","ultima":"Última captura","proxima":"Próxima captura"}.get(d.get("vinculo"),"Sessão")
+        return scope+": "+d.get("texto","")
+    return " · ".join(str(d[k]) for k in ("arquivo","motivo","observacao","duracao_s","legivel_ffprobe") if k in d)
+def temporal_fields(root,events):
+    marks=root.with_name(root.name+"-Integridade")/"Marcos"
+    rows=[];receipts=0;attempts=0
+    for path in sorted(marks.glob("*.resultado.json")):
+        try:
+            data=json.loads(path.read_bytes())
+            ntps=data.get("ntp",[])
+            offsets=[float(x["offset_ms"]) for x in ntps if "offset_ms" in x]
+            kind="Início" if "-inicio-" in path.name else "Fim" if "-fim-" in path.name else "Marco intermediário"
+            if ntps:
+                value=f"{len(offsets)}/{len(ntps)} servidor(es) responderam"
+                if offsets:
+                    offset=statistics.median(offsets)
+                    value+=f"; diferença mediana (externo − computador): {offset/1000:+.3f} s"
+                rows.append(("Referência NTP — "+kind,value))
+            if data.get("ots",{}).get("estado")!="desativado":
+                attempts+=1
+                target=path.with_name(path.name.replace(".resultado.json",".json.ots"))
+                if data.get("ots",{}).get("estado")=="solicitado_nao_verificado" and target.is_file():receipts+=1
+        except (ValueError,OSError,KeyError,TypeError):
+            rows.append(("Referência temporal","Registro auxiliar indisponível ou inválido."))
+    if not rows:rows.append(("Referência de horário","Sem respostas externas registradas nesta coleta."))
+    if attempts:rows.append(("OpenTimestamps durante a coleta",f"{receipts}/{attempts} comprovante(s) recebido(s); confirmação blockchain independente não verificada."))
+    else:rows.append(("OpenTimestamps durante a coleta","Sem solicitações registradas."))
+    plan=next((e["dados"] for e in reversed(events) if e["tipo"]=="selagem_planejada"),{})
+    rows.append(("Assinatura digital","Solicitada; confira a assinatura incorporada ao PDF e o manifesto complementar." if plan.get("assinatura") else "Não solicitada neste encerramento; selagem posterior possível."))
+    rows.append(("Selo final","Consulte a seção de finalização, quando emitida, para os resultados das verificações posteriores à coleta."))
+    return rows
+def publish(s, pdf_only=None, final_fields=None):
+    s.check_registered()
+    if s.events[-1]["tipo"] not in ("encerramento","encerramento_recuperado"):raise RuntimeError("Sessão ainda aberta")
+    root=s.root; start=s.events[0];end=s.events[-1];d=start["dados"]
+    stop=next((e for e in reversed(s.events) if e["tipo"]=="fim_coleta"),end)
+    images,selected,general=model(s.events)
+    videos=[e for e in s.events if e["tipo"]=="segmento_video"]
+    derived=[e for e in s.events if e["tipo"]=="video_derivado"]
+    contexts=[e for e in s.events if e["tipo"]=="captura" and e["dados"].get("papel")=="contexto"]
+    warnings=[e for e in s.events if e["tipo"] in ("interrupcao","falha_gravacao","falha_captura","artefato_recuperado","diario_parcial","falha_mp4") or e["tipo"]=="segmento_video" and not e["dados"].get("legivel_ffprobe")]
+    labels={x["event"]["seq"]:f'Captura {x["number"]:02d}' for x in images}
+    labels.update({x["context"]["seq"]:f'Contexto da captura {x["number"]:02d}' for x in images if x["context"]})
+    selected_ids={x["event"]["seq"] for x in selected}
+    note_targets={n["seq"]:labels[x["event"]["seq"]] for x in images for n in x["notes"]}
+    dur=duration(stop["monotonico_ns"]-start["monotonico_ns"]) if start["epoca_monotonica"]==stop["epoca_monotonica"] else "Indeterminada (interrupção)"
+    state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Encerrada sem ocorrências registradas"
+    fields=[("Identificador",root.name),("Responsável declarado",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
+            ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Fim da coleta",br(stop["local"])),
+            ("Duração registrada",dur),("Estado",state)]
+    summary=f"{len(images)} capturas principais ({sum(bool(x['event']['dados'].get('regiao_px')) for x in images)} regiões), {len(contexts)} imagens de contexto, {len(videos)} segmentos de vídeo, {len(warnings)} ocorrências."
+    selection=f"{len(selected)} de {len(images)} capturas principais destacadas. Todos os originais e observações continuam disponíveis no dossiê integral."
+    lim=LIMIT+" Horários do diário são os registrados pelo equipamento; consultas NTP não são carimbos de tempo autenticados. O vídeo, quando produzido, não possui áudio."
+    time_fields=final_fields if final_fields is not None else temporal_fields(root,s.events)
+    E=lambda x:html.escape(str(x))
+    def detail(e):
+        desc=description(e,labels)
+        if e["seq"] in note_targets:desc=note_targets[e["seq"]]+": "+e["dados"].get("texto","")
+        return desc
+    def metadata(x):
+        e=x["event"];dd=e["dados"];dim=dd.get("dimensoes_px")
+        return ("Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
+    def note_text(n):return f'Observação declarada ({n["time"]}): {n["text"]}'
+    h=['''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de coleta</title><style>
+    *{box-sizing:border-box}body{font:15px/1.55 'Segoe UI',Arial,sans-serif;color:#18354c;background:#edf1f4;margin:0}
+    main{max-width:960px;margin:26px auto;background:white;padding:42px}header{background:#18354c;color:white;border-top:5px solid #a66a42;padding:25px 30px}h1{font-size:27px;line-height:1.2;margin:0}header p{margin-bottom:0;color:#dce7ef}
+    h2{font-size:19px;border-bottom:1px solid #a66a42;padding-bottom:7px;margin-top:28px}h3{font-size:16px}
+    .summary{background:#f3f6f8;border-left:4px solid #a66a42;padding:16px;margin-top:20px}dl{display:grid;grid-template-columns:175px 1fr;gap:8px 16px}dt{font-weight:600}dd{margin:0;overflow-wrap:anywhere;white-space:pre-wrap}
+    table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}td,th{padding:8px;border-bottom:1px solid #d9e0e5;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#18354c;color:white}
+    figure{margin:20px 0;break-inside:avoid}img{max-width:100%;max-height:680px;object-fit:contain;border:1px solid #d9e0e5}figcaption{font-size:13px}.note{background:#fbf3eb;padding:10px;border-left:3px solid #a66a42;white-space:pre-wrap}.fine{font-size:12px;color:#516575;overflow-wrap:anywhere}a{color:#18354c}
+    @page{size:A4;margin:14mm}@page wide{size:A4 landscape;margin:12mm}@media print{body{background:white}main{margin:0;padding:0;max-width:none}header{print-color-adjust:exact}thead{display:table-header-group}figure.wide{page:wide;break-before:page}.capture{break-before:page}.capture img{max-height:175mm}.wide img{max-height:135mm}tr{break-inside:avoid}}
+    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>PDFTools Evidence {VERSION}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
+    for k,v in fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
+    h.append('</dl><h2>Integridade e referência temporal</h2><dl>')
+    for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
+    h.append('</dl><h2>Observações gerais</h2>')
+    for n in general:h.append(f'<p class="note">{E(note_text(n))}</p>')
+    if not general:h.append('<p>Nenhuma observação geral registrada.</p>')
+    h.append('<h2>Registros visuais destacados</h2>')
+    def html_image(e,title,meta):
+        name=e["dados"]["arquivo"]
+        with PILImage.open(root/name) as im:w,hh=im.size
+        cls="capture wide" if w>hh else "capture"
+        return f'<figure class="{cls}"><h3>{E(title)}</h3><img src="{E(name)}" alt="{E(title)}"><figcaption>{E(meta)}<br>Arquivo: {E(name)}</figcaption></figure>'
+    for x in selected:
+        e=x["event"];h.append(html_image(e,labels[e["seq"]],metadata(x)))
+        for n in x["notes"]:h.append(f'<p class="note">{E(note_text(n))}</p>')
+        if x["context"]:h.append(html_image(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição; recorte identificado no diário."))
+    if not selected:h.append('<p>Nenhuma captura destacada.</p>')
+    h.append('<h2>Gravação de vídeo</h2>')
+    for e in videos+derived:
+        name=e["dados"]["arquivo"];h.append(f'<p><a href="{E(name)}">{E(name)}</a> — {E(LABELS[e["tipo"]])}</p>')
+    if not videos:h.append('<p>Nenhum segmento de vídeo registrado.</p>')
+    h.append('<h2>Anexo técnico — cronologia</h2><table><thead><tr><th style="width:27%">Horário do evento</th><th style="width:27%">Evento</th><th>Detalhes</th></tr></thead><tbody>')
+    for e in s.events:h.append(f'<tr><td>{E(br(e["local"]))}</td><td>{E(LABELS.get(e["tipo"],e["tipo"]))}</td><td>{E(detail(e))}</td></tr>')
+    h.append('</tbody></table><h2>Inventário de arquivos</h2><table><thead><tr><th>Arquivo / apresentação</th><th>SHA-256</th></tr></thead><tbody>')
+    for e in s.events:
+        dd=e["dados"]
+        if "arquivo" not in dd:continue
+        label=labels.get(e["seq"],LABELS.get(e["tipo"],e["tipo"]))
+        if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
+        h.append(f'<tr><td>{E(label)}<br>{E(dd["arquivo"])}</td><td class="fine">{E(dd["sha256"])}</td></tr>')
+    h.append(f'</tbody></table><p class="fine">Hash final da cadeia: {E(s.prev)}</p><h2>Metodologia e verificação</h2><p>{E(lim)}</p><p>Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4, se produzido, é um derivado; os MKV originais permanecem preservados.</p></main></html>')
+    if pdf_only is None:atomic(root/"Relatorio.html","".join(h).encode())
+    styles=getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=24,leading=29,textColor=colors.HexColor(NAVY),spaceAfter=12))
+    styles.add(ParagraphStyle(name="Section",fontName="Helvetica-Bold",fontSize=14,leading=18,textColor=colors.HexColor(COPPER),spaceBefore=13,spaceAfter=7))
+    styles.add(ParagraphStyle(name="Small",fontName="Helvetica",fontSize=8.5,leading=11,textColor=colors.HexColor(NAVY),wordWrap="CJK"))
+    styles.add(ParagraphStyle(name="Note",fontName="Helvetica",fontSize=10,leading=14,backColor=colors.HexColor("#fbf3eb"),borderPadding=8,spaceBefore=10,spaceAfter=10,wordWrap="CJK"))
+    styles["BodyText"].fontSize=10;styles["BodyText"].leading=14;styles["BodyText"].wordWrap="CJK"
+    def p(t,style="BodyText"):return Paragraph(escape(str(t)).replace("\n","<br/>"),styles[style])
+    def table(rows,widths):
+        t=Table(rows,colWidths=widths,repeatRows=1,hAlign="LEFT",splitByRow=1,splitInRow=1)
+        t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e5edf2")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f5f7f8")]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
+        return t
+    pw,ph=A4;lw,lh=landscape(A4);width=pw-84
+    story=[p("Relatório de coleta de evidências digitais","Navy"),p("PDFTools Evidence "+VERSION+(" | Emissão definitiva" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
+           table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields],[145,width-145]),p("Integridade e referência temporal","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in time_fields],[145,width-145]),p("Observações gerais","Section")]
+    for n in general:story.append(p(note_text(n),"Note"))
+    if not general:story.append(p("Nenhuma observação geral registrada."))
+    def image_page(e,title,meta,notes):
+        path=root/e["dados"]["arquivo"]
+        with PILImage.open(path) as im:w,hh=im.size
+        wide=w>hh;W,H=(lw,lh) if wide else (pw,ph)
+        story.extend([NextPageTemplate("wide" if wide else "portrait"),PageBreak(),p(title,"Navy"),p(meta),p("Arquivo: "+e["dados"]["arquivo"],"Small"),Spacer(1,12)])
+        scale=min((W-84)/w,(H-205)/hh)
+        story.append(Image(str(path),width=w*scale,height=hh*scale))
+        for n in notes:story.append(p(note_text(n),"Note"))
+    for x in selected:
+        e=x["event"];image_page(e,labels[e["seq"]],metadata(x),x["notes"])
+        if x["context"]:image_page(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição. A região selecionada está identificada no diário.",[])
+    story.extend([NextPageTemplate("portrait"),PageBreak(),p("Anexo técnico","Navy"),p("Cronologia de eventos","Section")])
+    for e in s.events:story.append(p(f'{e["seq"]:03d} | {br(e["local"])} | {LABELS.get(e["tipo"],e["tipo"])} | {detail(e)}',"Small"))
+    story.append(p("Inventário e integridade","Section"))
+    for e in s.events:
+        if "arquivo" not in e["dados"]:continue
+        dd=e["dados"];label=labels.get(e["seq"],LABELS.get(e["tipo"],e["tipo"]))
+        if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
+        story.extend([p(label+" · "+dd["arquivo"]),p("SHA-256: "+dd["sha256"],"Small"),Spacer(1,5)])
+    story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim),p("Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4 é derivado dos segmentos MKV, quando disponível.")])
+    target=Path(pdf_only) if pdf_only is not None else root/"Relatorio.pdf"
+    tmp=target.with_suffix(".pdf.tmp")
+    def footer(c,doc):
+        W,H=c._pagesize
+        c.setStrokeColor(colors.HexColor(COPPER));c.line(42,H-29,W-42,H-29);c.line(42,38,W-42,38)
+        c.setFont("Helvetica",8);c.setFillColor(colors.HexColor(NAVY));c.drawString(42,26,root.name);c.drawRightString(W-42,26,str(doc.page))
+    doc=BaseDocTemplate(str(tmp),pagesize=A4,title="Relatório de coleta de evidências digitais")
+    for name,(W,H) in (("portrait",A4),("wide",landscape(A4))):
+        doc.addPageTemplates(PageTemplate(id=name,frames=[Frame(42,52,W-84,H-100,leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0)],pagesize=(W,H),onPage=footer))
+    doc.build(story);tmp.replace(target)
+    if pdf_only is not None:return target
+    atomic(root/"Sessao.json",json.dumps({"versao":VERSION,"inicio":start,"fim":end,"fim_coleta":stop,"hash_final_eventos":s.prev,"capturas_relatorio":sorted(selected_ids),"limitacoes":LIMIT,"referencias_temporais":dict(time_fields)},ensure_ascii=False,indent=2).encode())
+    shutil.copyfile(Path(__file__).with_name("Verificar.ps1"),root/"Verificar.ps1")
+    manifest(root);return verify(root)

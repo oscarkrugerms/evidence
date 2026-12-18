@@ -1,0 +1,289 @@
+PDFTools Evidence 2.2.0
+======================
+ATUALIZAÇÃO 2.2.0 — LEIA PRIMEIRO
+Esta seção prevalece sobre as notas históricas das versões anteriores.
+Instale diretamente sobre 2.1.0, 2.1.1 ou qualquer instalação anterior.
+Não precisa instalar 2.1.2 antes. Feche o Evidence e preserve seus dossiês.
+Não há licença, mensalidade, serviço residente ou nó Bitcoin obrigatório.
+
+FLUXO DE COLETA E EMISSÃO
+1. Na tela inicial, habilite OTS e NTP (padrão em instalação nova; preferência
+   anterior preservada). A coleta cria marcos no início, aproximadamente a cada
+   minuto, em capturas com intervalo mínimo de 30 s e no fim. A fila de consulta
+   pode atrasar submissões; a data de consulta real fica registrada.
+2. Encerre e selecione as capturas. O relatório de coleta e seu ZIP são
+   preservados; o compromisso integral é criado APÓS o manifesto original,
+   ligando seus hashes, a cadeia final e os registros de marcos. O arquivo
+   Compromisso-coleta.json é imutável e não contém o hash do futuro PDF assinado.
+3. Abra Central de sessões. Atualizar consulta os calendários e duas fontes
+   públicas HTTPS (Blockstream e mempool.space). Ao abrir o aplicativo, dossiês
+   conhecidos com OTS autorizado na coleta são consultados em segundo plano.
+   Nada roda após fechar o aplicativo. A consulta manual pode demorar.
+4. Quando o compromisso integral possuir prova criptográfica compatível e
+   ambas as fontes concordarem, com pelo menos seis confirmações, Emissão
+   definitiva fica possível. O botão Emitir PDF assinado reconsulta as fontes,
+   mesmo que a lista tenha mostrado pronto. Se não estiver pronto, não assina.
+   Marcos anteriores são apresentados individualmente; não é exigido que todos
+   tenham sido confirmados se o compromisso integral estiver confirmado.
+5. Selecione o certificado A1/A3 disponibilizado no CurrentUser/My. O compromisso
+   é assinado, conferido, e a assinatura CMS é incorporada também ao PDF que
+   reúne relatório, inventário, cronologia, resultados NTP por servidor,
+   detalhes Bitcoin, identificação do certificado, hashes do código de aquisição
+   e anexos internos (manifesto, diário, marcos, provas OTS e consultas).
+   A cadeia do certificado é consultada no Windows; não se declara ICP-Brasil
+   ou conformidade PAdES sem homologação externa.
+6. O PDF definitivo assinado é copiado intacto para a raiz do dossiê; somente a
+   cópia provisória idêntica à preservada na auditoria é removida da raiz.
+   O HTML original segue disponível e representa o relatório de coleta.
+   Os anexos incorporados não incluem vídeos nem todos os PNG originais,
+   para evitar PDFs excessivos. Todo original fica na Auditoria.
+7. O próprio PDF assinado é submetido a OTS após sua emissão. Sua prova .ots fica
+   externamente em Auditoria, pois introduzi-la no mesmo PDF mudaria seu hash.
+   Atualize novamente para confirmar essa ancoragem. Não modifique o PDF.
+8. Para urgências ou sem internet, use Selagem avulsa / anterior para assinar
+   o relatório de coleta sem afirmar confirmação inexistente.
+   Dossiês anteriores podem ser adicionados à Central, mas novas solicitações
+   valem do momento de submissão, nunca retroagem à data de captura.
+
+O que a conferência por fontes públicas verifica: SHA-256 do arquivo contra
+o comprovante OTS, operações da prova até a raiz Merkle do bloco, hash e
+prova de trabalho do cabeçalho, altura e profundidade reportadas pelas duas
+fontes. Depende das APIs para identificar a cadeia principal; não equivale
+a nó Bitcoin Core validando todas as regras de consenso. A referência de
+hora é a do cabeçalho do bloco, não instante exato de aquisição. O serviço
+gratuito não tem prazo ou disponibilidade garantidos. Apenas compromissos e
+consultas públicas são transmitidos, não as imagens, vídeos ou documentos.
+NTP não autenticado é conferência do relógio, não carimbo ICP-Brasil.
+
+VERIFICAÇÃO (na pasta Evidence, com .venv ativo)
+  python finalizacao.py verificar-pdf "C:\caso\Relatorio-definitivo-assinado.pdf" --online
+  python finalizacao.py verificar "C:\caso\EV-..." --pdf "C:\caso\EV-...\Relatorio-definitivo-assinado.pdf" --online
+  python finalizacao.py atualizar "C:\caso\EV-..."
+A primeira opção funciona sem o dossiê original (assinaturas e anexos);
+a segunda também confere mídias originais e, se disponível, o .ots externo
+do próprio PDF. O leitor de PDF permite abrir os anexos internos. O verificador
+oficial https://opentimestamps.org/ pode conferir o compromisso e seu .ots,
+extraídos dos anexos. Preserve a estrutura de Auditoria.
+
+HOMOLOGAÇÃO
+Testes de regressão: assinatura CMS real com OpenSSL e certificado fictício,
+PDF reaberto e anexos verificados, cabeçalho Bitcoin conhecido, fontes
+simuladas, rejeição de divergência e prova pendente. No Windows, o instalador
+executa testes adicionais de importação OTS e smoke test Qt. Valide sessão
+fictícia com A1/A3, NTP, OTS de verdade, aguarde as confirmações e confira
+o PDF assinado antes de usar em caso real.
+Fontes: https://opentimestamps.org/
+https://github.com/opentimestamps/opentimestamps-client
+https://github.com/Blockstream/esplora/blob/master/API.md
+https://mempool.space/docs/api/rest
+https://www.gov.br/iti/pt-br/acesso-a-informacao/perguntas-frequentes/carimbo-do-tempo
+
+NOTAS HISTÓRICAS DAS VERSÕES ANTERIORES
+
+Windows 11 | Python 3.12 | PySide6 Essentials (Qt Widgets), Pillow, ReportLab.
+Atualiza 2.0.0 e substitui 1.0.0/1.0.1. Não instala ShareX, serviço, extensões ou ganchos
+residentes. A captura de tela e a gravação só ocorrem em sessão iniciada
+explicitamente. Nenhum envio de dados pelo aplicativo.
+
+INSTALAÇÃO
+Feche primeiro todas as janelas do Evidence (inclusive a versão antiga).
+Extraia o ZIP em diretório temporário, execute install_evidence.py usando o
+Python existente. O instalador cria/reutiliza apenas Evidence/.venv, instala
+requisitos nele, testa e faz backup verificado antes de trocar os arquivos.
+Remove apenas scripts legados conhecidos; não remove dossiês ou preferências.
+Não altera registro, atalhos de outras ferramentas ou configurações do Windows.
+Dependências precisam de acesso ao índice pip. Pode precisar do Microsoft
+Visual C++ Redistributable x64. O FFmpeg e FFprobe devem estar no PATH ou
+em LOCALAPPDATA/FFmpeg (localização já usada por PDFTools).
+O backup é de código, não cópia integral do ambiente virtual. A mudança nas
+dependências do ambiente Evidence não é revertida automaticamente.
+
+UTILIZAÇÃO
+Abra Abrir-Evidence.cmd ou python evidence_gui.py no ambiente Evidence.
+Escolha pasta do caso, responsável, modalidade e finalidade. Não há campo manual de URL.
+Confirme que todos os monitores podem ser capturados. Feche assuntos sigilosos
+alheios ao caso. Comece a sessão e use a barra ou os atalhos globais:
+  Ctrl+Shift+F9  tela inteira (prints/híbrido)
+  Ctrl+Shift+F10 região (prints/híbrido)
+  Ctrl+Shift+F11 mostra/oculta barra
+  Ctrl+Shift+F7  observação
+  Ctrl+Shift+F8  encerra
+Se um atalho estiver ocupado a sessão não começa. A região é selecionada sobre
+uma imagem congelada, registra as coordenadas em pixels e guarda o recorte PNG.
+Opcionalmente preserve também a tela integral da mesma aquisição (desmarcado
+por padrão, por privacidade). Não há edição posterior. O instante de aquisição
+precede a seleção. Observações podem ser gerais, vinculadas à última captura ou
+à próxima captura; se esta não ocorrer, a nota fica registrada sem vínculo.
+Ao encerrar, escolha as capturas que ilustrarão os relatórios: todos os arquivos
+originais continuam no dossiê e no manifesto, inclusive os não selecionados.
+Cancelar a seleção mantém todas as capturas no relatório.
+A gravação continua durante o seletor de região, observações e uso da barra;
+tais janelas podem aparecer no vídeo. O cursor do mouse é gravado no vídeo.
+Não existe pausa. O vídeo não tem áudio nesta versão, por escolha de escopo e
+para não capturar conversas inadvertidamente. Gravação H.264/Matroska (MKV),
+12 fps nominais, CRF 18, segmentos de cerca de 15 s; não é gravação lossless.
+Acesso a DRM, UAC, área de trabalho segura e telas protegidas pode falhar ou
+renderizar preto. Mudanças de resolução durante sessão não são homologadas.
+A gravação utiliza gdigrab, captura PNG usa Pillow ImageGrab/GDI. Não intercepta
+o conteúdo da rede nem autentica a origem. A sessão híbrida pode ter vídeo e
+prints com instantes e áreas diferentes. Registros de observação são declarados.
+
+SAÍDA
+Pasta EV-... exclusiva dentro da pasta do caso, e ZIP ao lado.
+Capturas/ PNG; Video/ segmentos MKV; FFmpeg.log; Eventos.jsonl; Sessao.json;
+Relatorio.html e Relatorio.pdf; SHA256SUMS.txt; Verificar.ps1.
+O PDF editorial usa orientação retrato/paisagem por imagem. O HTML é preparado
+para impressão, mas a orientação por página depende do navegador.
+Em vídeo/híbrido, opcionalmente obtenha Video/Gravacao-consolidada.mp4 (sem áudio),
+derivado por concatenação sem recodificar segmentos MKV registrados e íntegros.
+Os segmentos permanecem preservados; falhas de consolidação são registradas.
+PDF e HTML são representações auxiliares; os originais digitais estão no
+dossiê. Os hashes de capturas são calculados após a gravação do PNG e os dos
+segmentos após o fechamento, não de frames em tempo real. A cadeia de eventos
+usa SHA-256 do payload UTF-8, que inclui hash anterior e sequência.
+Horários local, UTC e monotônico por época do processo. Não há relógio externo.
+O processo ffmpeg Windows é associado a Job Object com kill-on-close.
+Em caso de falha, selecione a pasta EV-... em Recuperar sessão interrompida.
+O diário íntegro é mantido, um registro sintaticamente truncado ao final é
+preservado como arquivo bruto antes de reparar o diário. A recuperação encerra
+a sessão explicitamente como recuperada e preserva arquivos não registrados.
+Segmentos incompletos podem não ser reproduzíveis. Não são reconstruídos ou
+certificados. Se a sessão finalizou e apenas ZIP falhou, valide a pasta e
+compacte seus arquivos (sem .lock) ou use o Python:
+  python -c "from core import export_zip; print(export_zip(r'C:\caminho\EV-...'))"
+
+VERIFICAÇÃO
+Pela interface, selecione diretório ou ZIP. Também:
+  python evidence_gui.py --verify "C:\caminho\EV-..."
+  python evidence_gui.py --verify "C:\caminho\EV-....zip"
+Ou, em PowerShell 5.1+ independente, use a cópia confiável instalada:
+  powershell -NoProfile -ExecutionPolicy Bypass -File "C:\...\Evidence\Verificar.ps1" -Pasta "C:\...\EV-..."
+Para ZIP, extraia antes em pasta vazia com ferramenta confiável. O verificador
+PowerShell verifica arquivos, hashes, presença de extras e cadeia de eventos.
+Use o script instalado, NÃO execute um script recebido de terceiros sem revisão.
+Verificar uma pasta antiga 1.x também é possível pelo verificador Python.
+Nenhuma verificação comprova autenticidade da fonte, ausência de manipulação
+prévia do conteúdo da tela ou timestamp independente. Manifesto não assinado:
+quem controla o ambiente pode reconstruir toda a cadeia. O relatório local não
+equivale a ata notarial, perícia ou captura por terceiro independente.
+Se preservar em OneDrive/Drive, o sincronizador existente poderá enviar arquivos.
+Escolha destino local para sigilo até decidir enviar ou compartilhar.
+
+HOMOLOGAÇÃO WINDOWS
+1. Sessão prints: capture tela, região com contexto integral, registre observação
+   por F7 (última/próxima/geral), oculte barra por atalho, encerre com F8;
+   desmarque uma captura e confira HTML/PDF, ZIP e preservação de todos os PNG.
+2. Sessão vídeo: aguarde pelo menos 35 s, encerre, reproduza segmentos MKV.
+3. Híbrida: habilite MP4, faça dois prints em meio a 35 s de vídeo; confira
+   cronologia, MP4 reproduzível e segmentos originais.
+4. Interrompa uma sessão de teste via Gerenciador de Tarefas, confirme que
+   FFmpeg não permaneceu ativo, recupere pasta e verifique.
+5. Em uma cópia descartável, altere a imagem e confirme que a verificação falha.
+Não realizar os testes com informações de clientes. Teste a configuração de
+monitores, DPI e atalhos antes de utilizar como procedimento do escritório.
+
+FONTES TÉCNICAS
+https://ffmpeg.org/ffmpeg-formats.html#concat
+https://doc.qt.io/qtforpython-6/PySide6/QtWidgets/QDialog.html
+https://ffmpeg.org/ffmpeg-devices.html#gdigrab
+https://ffmpeg.org/ffmpeg-formats.html#segment_002c-stream_005fsegment_002c-ssegment
+https://pillow.readthedocs.io/en/stable/reference/ImageGrab.html
+https://doc.qt.io/qtforpython-6/
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey
+https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
+
+VERSÃO 2.1.0 — INTEGRIDADE COMPLEMENTAR
+A coleta original e seu ZIP continuam com verificação independente da versão 2.
+O novo complemento fica em EV-...-Integridade, ao lado do dossiê original, e
+em ZIP separado. Guarde ambos. Nada na pasta original é alterado ao selar.
+Selecione na tela inicial as opções de NTP e OTS (internet, inicialmente
+desmarcadas) e assinatura (marcada). Certificados são selecionados no Windows,
+repositório CurrentUser/My. A1 e A3 se disponibilizados pelo driver. O provedor
+pode solicitar PIN/senha. Não exportamos chave privada nem armazenamos segredo.
+Pode cancelar e manter coleta original. O programa gera cópia do PDF com
+assinatura CMS destacada embutida (ETSI.CAdES.detached) e manifesto .p7s com
+SHA-256 e atributo ESS SigningCertificateV2. A conformidade ICP-Brasil
+(PAdES/CAdES, política específica, aceitação ITI) NÃO foi homologada; valide
+com certificado real e ferramentas apropriadas. Cadeia e revogação consultadas
+pelo Windows no momento de verificação, não prova histórica; não equivale a
+validar credenciamento ICP-Brasil. Certificados não ICP também podem aparecer.
+NTP usa três servidores públicos, UDP 123, sem autenticação. Registra resposta,
+offset e RTT, ou falha, nunca ajusta o relógio. Marcos de início, aproximadamente
+60 segundos enquanto a interface está ativa e fim da coleta vinculam o hash
+do prefixo do diário; diálogos ou operação demorada podem atrasar o marco.
+Consultas são em threads apenas durante a sessão. OTS transmite compromisso,
+não o arquivo ao servidor, usando o cliente oficial instalado por pip (opcional).
+Pendente/solicitado não é confirmado. O cliente oficial exige Bitcoin Core
+para verificar independentemente e pode falhar se não houver nó. Não instala
+Bitcoin Core nem requer carteira. Serviços gratuitos sem SLA. Atualização
+de .ots preserva a versão anterior. Sem rede, registra falhas e mantém originais.
+O botão Selar / atualizar dossiê permite criar novo selo de pasta existente
+(já verificada), atualizar .ots e verificar suplemento. As datas da selagem
+posterior não retroagem. A seleção de arquivo Selo-... exige a pasta original
+com nome original e os marcos no diretório irmão. Extraia ZIPs separadamente
+e preserve estrutura. O ZIP suplementar tem os arquivos na raiz; extraia para
+EV-...-Integridade. Assinatura valida bytes; não autentica a origem exibida.
+Verificador independente do GUI (Python + pypdf; Windows para assinatura):
+  python temporal.py verificar "C:\caso\EV-..." --selo "C:\caso\EV-...-Integridade\Selo-..."
+  python temporal.py verificar "C:\caso\EV-..." --selo "C:\caso\EV-...-Integridade\Selo-..." --ots
+  python temporal.py atualizar "C:\caso\EV-..."
+Valide o PDF com ITI (https://validar.iti.gov.br/) apenas com autorização
+para envio do conteúdo, ou aplicativo de verificação local. Teste primeiro
+com dados fictícios. Não substitui ata, perícia nem carimbo ICP-Brasil.
+TESTES: regressões locais, OpenSSL com certificado de teste e PDF real.
+Windows A1/A3, serviço OTS e NTP real precisam de homologação no destino.
+Referências:
+https://opentimestamps.org/
+https://github.com/opentimestamps/opentimestamps-client
+https://www.gov.br/iti/pt-br/assuntos/repositorio/assinatura-digital-com-referencia-de-tempo-ad-rt
+https://www.etsi.org/deliver/etsi_ts/119100_119199/11914402/02.01.01_60/ts_11914402v020101p.pdf
+
+
+VERSÃO 2.1.1 — ORGANIZAÇÃO DO DOSSIÊ
+Novas sessões geram uma única pasta EV-... no destino selecionado.
+Na raiz: Relatorio-assinado.pdf (se produzido) ou Relatorio.pdf, Relatorio.html
+com referências ajustadas para a subpasta e Gravacao.mp4 se consolidado.
+Auditoria contém o dossiê original, os selos, originais digitais, eventos,
+manifestos, comprovantes e ZIPs originais. Mantêm-se os nomes internos para
+não romper os vínculos criptográficos. Os documentos de apresentação são
+cópias verificáveis, não originais; evite editar. O HTML depende de Auditoria.
+Escolha a pasta EV-... externa na interface para recuperar, selar ou verificar.
+A verificação de apresentação confere as cópias e o manifesto local original;
+a validação da assinatura e ancoragem exige a opção Verificar selo complementar.
+O ZIP técnico original mantém o formato anterior e a verificação independente.
+Dossiês anteriores não são reorganizados automaticamente. Não há sobrescrita
+de arquivos; quando um novo selo produz outro PDF, é criada cópia numerada.
+O OpenTimestamps continua sujeito à disponibilidade de dependências Windows.
+
+
+VERSÃO 2.1.2 — OPEN TIMESTAMPS E RELATÓRIO
+O cliente OTS oficial é lançado pelo mesmo Python da aplicação, via
+ots_windows.py. No Windows, a resolução de aliases OpenSSL é ajustada apenas
+no subprocesso, para a DLL libcrypto da própria instalação Python, se
+carrega e exporta as funções esperadas. Nenhuma alteração no PATH/registro,
+nenhuma DLL baixada separadamente e nenhum patch em site-packages.
+O instalador testa a importação do cliente e apresenta diagnóstico.
+Comando de diagnóstico:
+  python ots_windows.py --self-test
+O sucesso de importação não confirma comunicação ou ancoragem. A geração
+do comprovante é considerada solicitada somente se o comando retorna
+sucesso e existe um arquivo .ots não vazio. Confirmação independente ainda
+requer Bitcoin Core/configuração compatível. Não há confirmação automática.
+Em Selar / atualizar dossiê, Atualizar / reenviar comprovantes OTS também
+tenta nova submissão de compromissos sem .ots. Isso NÃO retroage o horário
+da prova: os resultados são anexados em novo Atualizacao-*.json, sem alterar
+o manifesto, compromisso ou relatório original. Os .ots anteriores são
+preservados antes de uma atualização bem-sucedida.
+O relatório principal registra dados NTP recebidos, comprovantes durante
+a coleta e solicitação de assinatura. A ancoragem final e a assinatura
+ocorrem depois de gerar o PDF; seu resultado consta em Integridade.html
+e Resultado.json na auditoria. O PDF assinado não é reescrito posteriormente.
+Os textos antigos de aviso genérico foram substituídos por metodologia
+objetiva. A assinatura não autentica a origem remota; NTP não autenticado
+não equivale a carimbo ICP-Brasil; um comprovante .ots pendente não é
+confirmação da blockchain.
+Homologação Windows: executar diagnóstico, sessão fictícia online e conferir
+a existência de .ots. Não houve acesso a servidores OTS neste ambiente de
+desenvolvimento. A mudança de resolução DLL foi testada por simulação e
+o requisito criptográfico com libcrypto real em Linux.
+Referência: https://github.com/petertodd/python-bitcoinlib/issues/262

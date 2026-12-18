@@ -1,0 +1,48 @@
+test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok
+test_chain_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_chain_even_if_manifest_recomputed) ... ok
+test_command (test_evidence_v2.Sessions.test_command) ... ok
+test_extra (test_evidence_v2.Sessions.test_extra) ... ok
+test_legacy (test_evidence_v2.Sessions.test_legacy) ... ok
+test_lock (test_evidence_v2.Sessions.test_lock) ... ok
+test_no_overwrite_zip (test_evidence_v2.Sessions.test_no_overwrite_zip) ... ok
+test_real_segments (test_evidence_v2.Sessions.test_real_segments) ... ok
+test_recovery (test_evidence_v2.Sessions.test_recovery) ... ok
+test_recovery_refuses_tampered (test_evidence_v2.Sessions.test_recovery_refuses_tampered) ... ok
+test_session (test_evidence_v2.Sessions.test_session) ... ok
+test_tamper (test_evidence_v2.Sessions.test_tamper) ... ok
+test_torn_log (test_evidence_v2.Sessions.test_torn_log) ... ok
+test_zip_duplicate (test_evidence_v2.Sessions.test_zip_duplicate) ... ok
+test_empty_selection (test_evidence_v201.Changes.test_empty_selection) ... ok
+test_invalid_selection (test_evidence_v201.Changes.test_invalid_selection) ... ok
+test_long_observation (test_evidence_v201.Changes.test_long_observation) ... ok
+test_mp4_refuses_interrupted (test_evidence_v201.Changes.test_mp4_refuses_interrupted) ... ok
+test_observation_links_and_context (test_evidence_v201.Changes.test_observation_links_and_context) ... ok
+test_real_mp4_remux_and_originals (test_evidence_v201.Changes.test_real_mp4_remux_and_originals) ... ok
+test_selected_images_preserved_and_pdf_orientation (test_evidence_v201.Changes.test_selected_images_preserved_and_pdf_orientation) ... ok
+test_time (test_evidence_v201.Changes.test_time) ... ok
+test_compromisso (test_evidence_v210.Seal.test_compromisso) ... ok
+test_marks_and_tamper (test_evidence_v210.Seal.test_marks_and_tamper) ... ok
+test_offline_seal_immutable (test_evidence_v210.Seal.test_offline_seal_immutable) ... ok
+test_ots_mock_upgrade_preserves (test_evidence_v210.Seal.test_ots_mock_upgrade_preserves) ... ok
+test_real_cms_pdf_bytes (test_evidence_v210.Seal.test_real_cms_pdf_bytes) ... ok
+test_html_refs (test_evidence_v211.Organization.test_html_refs) ... ok
+test_missing_copy (test_evidence_v211.Organization.test_missing_copy) ... ok
+test_one_folder_and_audit (test_evidence_v211.Organization.test_one_folder_and_audit) ... ok
+test_signed_copy_and_no_overwrite (test_evidence_v211.Organization.test_signed_copy_and_no_overwrite) ... ok
+test_offline_report (test_evidence_v212.Reports.test_offline_report) ... ok
+test_report_ntp_pending_and_no_old_warning (test_evidence_v212.Reports.test_report_ntp_pending_and_no_old_warning) ... ok
+test_retry_does_not_modify_prior_commitment (test_evidence_v212.Reports.test_retry_does_not_modify_prior_commitment) ... ok
+test_candidate_only_interpreter (test_evidence_v212.WindowsOTS.test_candidate_only_interpreter) ... ok
+test_find_redirect_isolated (test_evidence_v212.WindowsOTS.test_find_redirect_isolated) ... ok
+test_real_crypto_probe (test_evidence_v212.WindowsOTS.test_real_crypto_probe) ... ok
+test_success_requires_receipt (test_evidence_v212.WindowsOTS.test_success_requires_receipt) ... ok
+test_crosscheck_and_digest (test_evidence_v220.Proof.test_crosscheck_and_digest) ... ok
+test_header (test_evidence_v220.Proof.test_header) ... ok
+test_real_ots_parser_when_installed (test_evidence_v220.Proof.test_real_ots_parser_when_installed) ... skipped 'Cliente OTS não disponível no executor'
+test_commit_immutable_and_pending (test_evidence_v220.Workflow.test_commit_immutable_and_pending) ... ok
+test_final_pdf_signed_and_attachments (test_evidence_v220.Workflow.test_final_pdf_signed_and_attachments) ... ok
+
+----------------------------------------------------------------------
+Ran 43 tests in 2.346s
+
+OK (skipped=1)

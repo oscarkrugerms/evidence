@@ -1,0 +1,4 @@
+PySide6-Essentials>=6.8,<7
+Pillow>=10,<15
+reportlab>=4,<5
+pypdf>=5,<7
