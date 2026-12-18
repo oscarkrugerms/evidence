@@ -1,4 +1,4 @@
-# Evidence 3.0.0 — Guia rápido / Quick start
+# Evidence 3.0.1 — Guia rápido / Quick start
 
 ## Português
 
@@ -18,7 +18,7 @@
 3. Use Web to request a public URL capture from FreeTSA (only after explicit consent), capture a public page in a separate local Edge browser context, or import HTML/WACZ exported from SingleFile/Webrecorder. Imported files are not automatically authenticated or executed.
 4. Finish the session. If enabled, choose a Windows digital certificate. If timestamping/signing fails, preserve the dossier and retry in Session centre.
 5. Keep the signed PDF, evidence ZIP and MP4, together with the Audit directory. The independent verifier checks the signed references to the ZIP and MP4, and exports a verification HTML report.
-6. Use Português / English and reopen Evidence to change the principal interface labels, or Evidence.exe --english. The English presentation is partial: reports, technical records, several dialogs and error/status messages are still Portuguese.
+6. Use Português / English and reopen Evidence to change the principal interface labels, or `runtime/pythonw.exe -Es start_gui.py --lang en`. The English presentation is partial: reports, technical records, several dialogs and error/status messages are still Portuguese.
 7. Never send client evidence to a public repository or share tokens/private URLs. No background service or subscription is required.
 
 Official releases: https://github.com/oscarkrugerms/evidence/releases

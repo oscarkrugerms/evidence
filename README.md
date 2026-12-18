@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 3.0.0 — candidata em homologação no Windows.
+**Versão atual:** 3.0.1 — candidata em homologação no Windows.
 
 ## Recursos
 
@@ -20,10 +20,10 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.0.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.0.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
-- **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
+- **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e, nas versões antigas, o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
 - **Desinstalação:** pela lista de aplicativos do Windows, para instalações realizadas pelo EXE. O desinstalador arquiva os arquivos do programa; não apaga dossiês, preferências ou o ambiente virtual anterior.
 
 ### Instalação a partir do código
@@ -38,7 +38,7 @@ python install_evidence.py
 
 O instalador mantém um backup técnico e utiliza o runtime próprio ou o ambiente virtual exclusivo de `%LOCALAPPDATA%/PDFTools/Evidence`. Não modifica dossiês nem outras ferramentas PDFTools.
 
-Para iniciar a aplicação instalada, abra `Evidence.exe` na pasta de instalação ou use o atalho do menu Iniciar criado pelo instalador. O desktop é opcional; para fixar, use o menu do Windows. O inicializador .NET usa o runtime local, sem procurar Python global, e grava `Evidence-inicializacao.log` em caso de erro. Esse arquivo pode conter caminhos locais: revise antes de compartilhar. A instalação pelo código compila o launcher com o C# do .NET Framework 4.x do Windows; se indisponível, use o instalador oficial. O CMD permanece como atalho de compatibilidade.
+Para iniciar, use **Evidence** no menu Iniciar ou `Abrir-Evidence.cmd` na pasta de instalação. A 3.0.1 usa o `pythonw.exe` do runtime embarcado com `start_gui.py`, mantendo o ícone próprio e o verificador independente. O launcher .NET sem assinatura da 3.0.0 é arquivado no backup, não executado. A CI verifica a assinatura Authenticode dos interpretadores e testa os atalhos; não altera as políticas do Windows nem garante compatibilidade com todas elas. O instalador ainda não possui assinatura de código própria. Em caso de falha, consulte `instalacao-diagnostico.log` e `Evidence-inicializacao.log`; revise os caminhos antes de compartilhar. Para migrar de versões até 3.0.0, execute o instalador manualmente (o atualizador antigo ainda espera `Evidence.exe` para reabrir o aplicativo).
 
 ## Desenvolvimento e testes
 
@@ -112,7 +112,7 @@ Gravações contínuas e sessões híbridas sempre tentam gerar o MP4 ao encerra
 - Sessões web e botão Web nas modalidades locais: captura pública FreeTSA por API, captura integral Edge local em perfil isolado, importação conservadora HTML/WACZ (SingleFile/Webrecorder).
 - Registro HTTP/TLS explícito e redirecionamentos da navegação principal; preservação de PDFs remotos, certificados e artefatos web sem reescrita. Verificação criptográfica conservadora, com reconhecimento de CMS e tokens RFC3161; serviço remoto real precisa de homologação.
 - Marcos de cinco minutos, além de início, fim e capturas limitadas por intervalo; relatório de desvios do relógio local.
-- OCSP assinado quando disponível, complemento à CRL. Verificador independente no menu Iniciar, também com `Evidence.exe --verificador`, conferindo PDF/ZIP/MP4 e exportando relatório HTML.
+- OCSP assinado quando disponível, complemento à CRL. Verificador independente no menu Iniciar, também com `Verificador-Evidence.cmd`, conferindo PDF/ZIP/MP4 e exportando relatório HTML.
 - Diagnóstico de dependências, interface principal e verificador com opção de rótulos em inglês, guia bilíngue. Relatórios e parte das mensagens continuam em português.
 - Site estático em docs/index.html (a publicação pelo GitHub Pages depende de habilitar Pages).
 

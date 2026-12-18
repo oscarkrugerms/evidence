@@ -1,3 +1,8 @@
+Evidence 3.0.1 — regressão local Linux
+89 testes: 87 aprovados, 2 ignorados (OTS e PowerShell Windows).
+Novos testes da entrada direta e inventário; CI Windows inclui verificação Authenticode,
+atalhos e migração do launcher legado. Interface, Windows e Smart App Control aguardam homologação.
+
 Evidence 3.0.0 — testes locais Linux / Python 3.12
 86 testes executados; 84 aprovados, 2 ignorados (OTS não disponível e PowerShell Windows).
 Testes reais: CMS/RFC3161, OCSP assinado e adulterado, remux FFmpeg com arquivos sintéticos.

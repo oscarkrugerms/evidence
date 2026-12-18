@@ -1,3 +1,11 @@
+# Evidence 3.0.1 — distribuição Windows (candidata)
+
+- Inicialização direta pelo Python oficial embarcado, sem binário próprio não assinado obrigatório. Atalhos com ícone, verificador, reabertura e desinstalação atualizados.
+- Backup e remoção do launcher legado somente após os testes; dossiês e preferências preservados.
+- Diagnósticos persistentes de instalação e inicialização; manifesto de SHA-256 em ASCII/LF.
+- CI verifica assinatura Authenticode do runtime, atalhos e preservação dos dados; sem alteração nas políticas Windows.
+- Instalador sem assinatura própria; compatibilidade com Smart App Control ainda requer homologação. Migração manual das versões até 3.0.0.
+
 # Evidence 3.0.0 — pacote integrado (em homologação)
 
 - Captura web remota opt-in FreeTSA, captura integral local Edge e importação HTML/WACZ; preservação de originais e verificação de assinaturas reconhecidas.

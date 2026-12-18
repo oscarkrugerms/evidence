@@ -1,5 +1,5 @@
 #ifndef AppVersion
-#define AppVersion "3.0.0"
+#define AppVersion "3.0.1"
 #endif
 [Setup]
 AppId=Evidence-oscarkrugerms
@@ -29,9 +29,9 @@ Source: "..\build\evidence-payload.zip"; Flags: dontcopy
 [Tasks]
 Name: desktopicon; Description: "Criar atalho na area de trabalho"; Flags: unchecked
 [Icons]
-Name: "{userprograms}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; AppUserModelID: "OscarKruger.Evidence"
-Name: "{userdesktop}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "OscarKruger.Evidence"
-Name: "{userprograms}\Evidence - Verificador"; Filename: "{app}\Evidence.exe"; Parameters: "--verificador"; WorkingDir: "{app}"
+Name: "{userprograms}\Evidence"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-Es ""{app}\start_gui.py"""; IconFilename: "{app}\Evidence.ico"; WorkingDir: "{app}"; AppUserModelID: "OscarKruger.Evidence"
+Name: "{userdesktop}\Evidence"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-Es ""{app}\start_gui.py"""; IconFilename: "{app}\Evidence.ico"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "OscarKruger.Evidence"
+Name: "{userprograms}\Evidence - Verificador"; Filename: "{app}\runtime\pythonw.exe"; Parameters: "-Es ""{app}\start_gui.py"" --verificador"; IconFilename: "{app}\Evidence.ico"; WorkingDir: "{app}"
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -56,7 +56,7 @@ begin
     if not Exec(PayloadDir + '\runtime\python.exe', '"' + PayloadDir + '\install_evidence.py" --portable-runtime', PayloadDir, SW_SHOW, ewWaitUntilTerminated, ExitCode) then begin
       Result := 'Falha ao iniciar o instalador.'; exit;
     end;
-    if ExitCode <> 0 then Result := 'Instalacao interrompida. Feche o Evidence e consulte o log do instalador.';
+    if ExitCode <> 0 then Result := 'Instalacao interrompida (codigo ' + IntToStr(ExitCode) + '). Consulte %LOCALAPPDATA%\PDFTools\Evidence\instalacao-diagnostico.log.';
   except
     Result := GetExceptionMessage;
   end;

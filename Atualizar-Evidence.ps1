@@ -22,9 +22,10 @@ try {
     # Keep the progress window, allow no restart, capture the installer log.
     $process = Start-Process -FilePath $Installer -ArgumentList @('/SP-','/SILENT','/NORESTART',('/LOG="'+$log+'"')) -PassThru -Wait
     if ($process.ExitCode -ne 0) { throw "Instalador retornou codigo $($process.ExitCode)." }
-    $launcher = Join-Path $base 'Evidence.exe'
-    if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { throw 'Launcher ausente apos a instalacao.' }
-    Start-Process -FilePath $launcher -WorkingDirectory $base
+    $python = Join-Path $base 'runtime\pythonw.exe'
+    $entry = Join-Path $base 'start_gui.py'
+    if (!(Test-Path -LiteralPath $python -PathType Leaf) -or !(Test-Path -LiteralPath $entry -PathType Leaf)) { throw 'Inicializacao ausente apos a instalacao.' }
+    Start-Process -FilePath $python -ArgumentList @('-Es', ('"'+$entry+'"')) -WorkingDirectory $base
     Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
 } catch {
     $msg = $_.Exception.Message

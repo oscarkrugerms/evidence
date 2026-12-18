@@ -1,7 +1,7 @@
-Evidence 3.0.0 — consulte README.md, GUIA.md, METHODOLOGY.md e PRIVACY.md.
+Evidence 3.0.1 — consulte README.md, GUIA.md, METHODOLOGY.md e PRIVACY.md.
 Versão candidata em homologação no Windows. Não substitui originais, nem altera outros PDFTools.
 Atualize pelo aplicativo ou instalador publicado no GitHub após a compilação.
-Verificador independente: atalho próprio no menu Iniciar ou Evidence.exe --verificador.
+Verificador independente: atalho próprio no menu Iniciar ou Verificador-Evidence.cmd.
 Captura web: URL pública somente após autorização; HTML/WACZ importados, não executados.
 FFmpeg/FFprobe, OpenSSL CLI e Edge são requisitos externos. Diagnóstico no aplicativo.
 Inglês parcial: rótulos principais; relatórios em português.
@@ -56,14 +56,14 @@ Bitcoin automática ao abrir o aplicativo, nem no fluxo de emissão FreeTSA.
 Provas Bitcoin existentes permanecem intactas. Se desejar, consulte Bitcoin
 explicitamente na Central, e emita o complemento após 6 confirmações.
 
-Abra Evidence.exe dentro de %LOCALAPPDATA%/PDFTools/Evidence ou o atalho do
-menu Iniciar criado pelo instalador EXE. Atalho desktop opcional; fixação
-manual pelo Windows. O EXE é um inicializador .NET Framework, não substitui
-o runtime Python isolado. Em falha, apresenta mensagem e grava o último
-diagnóstico em Evidence-inicializacao.log. Revise caminhos antes de compartilhar.
-Instalação pelo código: python install_evidence.py (compila o launcher usando
-o compilador C# existente no Windows; se não disponível, use o instalador).
-Preserva dossiês, preferências, backups e demais PDFTools.
+Desde 3.0.1, abra Evidence no menu Iniciar ou Abrir-Evidence.cmd na pasta
+%LOCALAPPDATA%/PDFTools/Evidence. Atalho desktop opcional. O runtime Python
+embarcado inicia a interface diretamente (sem launcher .NET próprio).
+Em falha, consulte instalacao-diagnostico.log e Evidence-inicializacao.log.
+Instalação pelo código: python install_evidence.py. Para atualizar de 3.0.0
+ou anteriores, use o instalador manualmente. Dossiês e preferências preservados.
+O instalador ainda não é assinado e pode ser recusado por políticas Windows.
+Não desative mecanismos de segurança para instalar.
 
 Central: versões de aquisição/emissão, FreeTSA, Bitcoin e emissões assinadas
 são identificados separadamente; para verificar assinaturas, use Verificar PDF.
