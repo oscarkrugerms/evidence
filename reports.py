@@ -56,7 +56,7 @@ def temporal_fields(root,events):
     rows.append(("Assinatura digital","Solicitada; confira a assinatura incorporada ao PDF e o manifesto complementar." if plan.get("assinatura") else "Não solicitada neste encerramento; selagem posterior possível."))
     rows.append(("Selo final","Consulte a seção de finalização, quando emitida, para os resultados das verificações posteriores à coleta."))
     return rows
-def publish(s, pdf_only=None, final_fields=None):
+def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
     s.check_registered()
     if s.events[-1]["tipo"] not in ("encerramento","encerramento_recuperado"):raise RuntimeError("Sessão ainda aberta")
     root=s.root; start=s.events[0];end=s.events[-1];d=start["dados"]
@@ -141,7 +141,7 @@ def publish(s, pdf_only=None, final_fields=None):
         t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e5edf2")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f5f7f8")]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
         return t
     pw,ph=A4;lw,lh=landscape(A4);width=pw-84
-    story=[p("Relatório de coleta de evidências digitais","Navy"),p("Evidence "+VERSION+(" | Emissão definitiva" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
+    story=[p("Relatório de coleta de evidências digitais","Navy"),p("Evidence "+VERSION+(" | Emissão imediata — FreeTSA" if emission_mode=="imediato" else " | Emissão complementar — Bitcoin" if emission_mode=="bitcoin" else " | Emissão assinada" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
            table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields],[145,width-145]),p("Integridade e referência temporal","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in time_fields],[145,width-145]),p("Observações gerais","Section")]
     for n in general:story.append(p(note_text(n),"Note"))
     if not general:story.append(p("Nenhuma observação geral registrada."))

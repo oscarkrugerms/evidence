@@ -27,7 +27,7 @@ def collection(root):
         if m["sessao"]!=root.name or not isinstance(seq,int) or not 1<=seq<=len(events):raise ValueError("Marco não pertence à sessão")
         if parse_log(b"\n".join((root/"Eventos.jsonl").read_bytes().splitlines()[:seq]))[1]!=m["hash_evento"]:raise ValueError("Marco não corresponde à cadeia de eventos")
     return {"schema":2,"sessao":root.name,"manifesto_sha256":hashfile(root/"SHA256SUMS.txt"),"hash_final_eventos":head,"marcos":refs}
-def prepare(root,online=True):
+def prepare(root,online=True,bitcoin=False,tsa_enabled=True):
     root=Path(root);data=collection(root);folder=location(root);folder.mkdir(parents=True,exist_ok=True)
     with_guard=Lock(folder/".finalizacao.lock")
     try:
@@ -37,23 +37,24 @@ def prepare(root,online=True):
             old=json.loads(p.read_bytes())
             if any(old.get(k)!=v for k,v in data.items()):raise ValueError("Compromisso de coleta divergente")
         proof=p.with_suffix(".json.ots")
-        if online:
+        if online and tsa_enabled:
             record(folder/("FreeTSA-"+uuid.uuid4().hex+".json"),{"hora":now(),"arquivo":p.name,"resultado":tsa.stamp(p)})
-        if online and not proof.exists():
+        if online and bitcoin and not proof.exists():
             record(folder/("Envio-"+uuid.uuid4().hex+".json"),{"hora":now(),"arquivo":p.name,"resultado":ots("stamp",p)})
         return p
     finally:with_guard.close()
 def targets(root):
     root=Path(root);folder=location(root)
     return [*sorted((supplement(root)/"Marcos").glob("*.json")) ,folder/"Compromisso-coleta.json",*sorted(folder.glob("Emissao-*/Relatorio-definitivo-assinado.pdf"))]
-def refresh(root,online=True):
+def refresh(root,online=True,bitcoin=False):
     root=Path(root);folder=location(root);prepare(root,False)
     lock=Lock(folder/".finalizacao.lock");result={};cache={}
     try:
+        previous=latest(root) if not bitcoin else {}
         for p in targets(root):
             if p.name.endswith(".resultado.json"):continue
             proof=p.with_suffix(p.suffix+".ots");actions=[]
-            if online:
+            if online and bitcoin:
                 if not proof.exists():actions.append({"novo_envio_em":now(),"resultado":ots("stamp",p)})
                 if proof.is_file():
                     with tempfile.TemporaryDirectory() as td:
@@ -63,7 +64,15 @@ def refresh(root,online=True):
                             from core import atomic
                             write_new(proof.with_name(proof.name+".bak-"+uuid.uuid4().hex),proof.read_bytes());atomic(proof,tmp.read_bytes())
                 r=verify_proof(p,proof,cache=cache)
-            else:r={"estado":"nao_consultado","sha256":hashfile(p)}
+            else:
+                k=p.relative_to(supplement(root)).as_posix()
+                r=dict(previous.get(k,{}))
+                if r.get("sha256")!=hashfile(p) or (proof.is_file() and r.get("sha256_ots")!=hashfile(proof)) or (not proof.is_file() and r.get("sha256_ots")):
+                    r={}
+                r.setdefault("estado","nao_consultado" if proof.is_file() else "sem_comprovante" if plan(root).get("ots") else "nao_solicitado")
+                r["sha256"]=hashfile(p)
+                if proof.is_file():r["sha256_ots"]=hashfile(proof)
+                actions=r.get("operacoes",[])
             t=tsa.verify(p)
             if online and t["estado"]=="sem_comprovante" and (p.name=="Compromisso-coleta.json" or p.suffix==".pdf"):
                 t=tsa.stamp(p)
@@ -79,7 +88,7 @@ def immediate_results(root):
         t=tsa.verify(target)
         if target==p and t["estado"]=="sem_comprovante":t=tsa.stamp(target)
         proof=target.with_suffix(target.suffix+".ots")
-        result[target.relative_to(supplement(root)).as_posix()]={"estado":"nao_consultado","sha256":hashfile(target),"rfc3161":t}
+        result[target.relative_to(supplement(root)).as_posix()]={"estado":"nao_consultado" if proof.is_file() else "sem_comprovante" if plan(root).get("ots") else "nao_solicitado","sha256":hashfile(target),"rfc3161":t}
         if proof.is_file():result[target.relative_to(supplement(root)).as_posix()]["sha256_ots"]=hashfile(proof)
     return result
 
@@ -94,9 +103,12 @@ def collection_progress(root):
     if not p.is_file():return {"estado":"sem_compromisso","texto":"Compromisso integral ainda não preparado."}
     result=latest(root).get("Finalizacao/Compromisso-coleta.json",{})
     state=result.get("estado","nao_consultado")
+    if not proof.is_file() and not plan(root).get("ots") and state=="nao_consultado" and plan(root).get("rfc3161"):state="nao_solicitado"
+    if state=="nao_solicitado" and proof.is_file():state="nao_consultado"
     if state==READY and (not proof.is_file() or result.get("sha256")!=hashfile(p) or result.get("sha256_ots")!=hashfile(proof)):
         state="nao_consultado"
     messages={
+        "nao_solicitado":"Não solicitado (opcional).",
         "sem_comprovante":"Envio sem comprovante recebido; tente atualizar.",
         "aguardando_bloco":"Comprovante recebido; aguardando inclusão em bloco Bitcoin.",
         "aguardando_profundidade":f"Bloco localizado; {result.get('confirmacoes','?')}/{DEPTH} confirmações mínimas.",
@@ -106,7 +118,7 @@ def collection_progress(root):
         "nao_consultado":"Comprovante presente; consulta ainda não concluída." if proof.is_file() else "Nenhum comprovante registrado; atualize para solicitar.",
     }
     text=messages.get(state,"Estado não reconhecido; atualize.")
-    if not proof.is_file() and state not in ("sem_comprovante","nao_consultado"):
+    if not proof.is_file() and state not in ("sem_comprovante","nao_consultado","nao_solicitado"):
         state="sem_comprovante";text=messages[state]
     details=[]
     if result.get("consultado",{}).get("utc"):details.append("Última consulta UTC: "+result["consultado"]["utc"])
@@ -126,10 +138,47 @@ def collection_progress(root):
             except (ValueError,OSError):pass
     t=tsa.verify(p)
     if t["estado"]==tsa.READY:
-        details.insert(0,"FreeTSA: SHA-256, nonce, assinatura e cadeia conferidos. UTC: "+t["gen_time_utc"]+"; revogação não consultada.")
+        timing=collection_timing(root,t)
+        details.insert(0,"FreeTSA: SHA-256, nonce, assinatura e cadeia conferidos.\n"+timing_text(timing)+"\nRevogação não consultada.")
         text="FreeTSA conferido; emissão imediata disponível. Bitcoin: "+text
     elif t["estado"]!="sem_comprovante":details.insert(0,"FreeTSA: "+str(t.get("detalhe",t["estado"])))
-    return {"estado":state,"texto":text,"detalhes":"\n".join(details),"rfc3161":t["estado"]}
+    return {"estado":state,"texto":text,"detalhes":"\n".join(details),"rfc3161":t["estado"],"bitcoin_texto":messages.get(state,text),"tempo":collection_timing(root,t) if t["estado"]==tsa.READY else {}}
+def collection_timing(root,t):
+    from presentation import tsa_timing
+    ev,_=parse_log((Path(root)/"Eventos.jsonl").read_bytes())
+    stop=next((e for e in reversed(ev) if e["tipo"]=="fim_coleta"),ev[-1])
+    return tsa_timing(t.get("gen_time_utc"),stop.get("local"))
+def target_timing(root,k,t):
+    from presentation import tsa_timing
+    if k==KEY:return collection_timing(root,t)
+    try:
+        p=supplement(root)/k
+        if k.startswith("Marcos/"):ref=json.loads(p.read_bytes())["horario_local"]["local"]
+        elif k.endswith(".pdf"):ref=json.loads(p.with_name("Emissao.json").read_bytes())["data"]["local"]
+        else:ref=None
+    except (OSError,ValueError,KeyError,TypeError):ref=None
+    return tsa_timing(t.get("gen_time_utc"),ref)
+def timing_text(t):
+    return f'{t["classificacao"]} | UTC {t["utc"]} | Local {t["local"]} | Intervalo desde a referência local: {t["intervalo_s"] if t["intervalo_s"] is not None else "indeterminado"} s'
+def session_versions(root):
+    ev,_=parse_log((Path(root)/"Eventos.jsonl").read_bytes())
+    acquired=ev[0]["dados"].get("ambiente",{}).get("versao_evidence","Não registrada")
+    emissions=[]
+    for p in location(root).glob("Emissao-*/Emissao.json"):
+        try:
+            d=json.loads(p.read_bytes())
+            pdf=p.with_name("Relatorio-definitivo-assinado.pdf")
+            if pdf.is_file():
+                if not d.get("versao_emissao"):
+                    try:
+                        import re
+                        from pypdf import PdfReader
+                        m=re.search(r"Evidence (\d+\.\d+\.\d+)\s*\|",PdfReader(pdf).pages[0].extract_text())
+                        if m:d["versao_emissao"]=m[1]+" (relatório)"
+                    except Exception:pass
+                emissions.append(d)
+        except (OSError,ValueError):pass
+    return acquired,emissions
 def status(root):
     folder=location(root);results=latest(root)
     if any(folder.glob("Emissao-*/Relatorio-definitivo-assinado.pdf")):
@@ -138,10 +187,10 @@ def status(root):
         for p in folder.glob("Emissao-*/Emissao.json"):
             try:modes.append(json.loads(p.read_bytes()).get("modo","bitcoin"))
             except (OSError,ValueError):pass
-        return ("PDF complementar emitido" if "bitcoin" in modes else "PDF imediato emitido")+"; "+("ancoragem Bitcoin dos PDFs conferida" if pdfs and all(x.get("estado")==READY for x in pdfs) else "Bitcoin em acompanhamento")
+        return ("PDF complementar emitido" if "bitcoin" in modes else "PDF imediato emitido")+"; "+("ancoragem Bitcoin dos PDFs conferida" if pdfs and all(x.get("estado")==READY for x in pdfs) else "Bitcoin em acompanhamento" if any(p.with_suffix(p.suffix+".ots").exists() for p in targets(root)) else "Bitcoin opcional, não solicitado")
     return collection_progress(root)["texto"]
 def label(r):
-    return {READY:"Conferida em duas fontes públicas", "aguardando_bloco":"Aguardando inclusão em bloco", "aguardando_profundidade":"Aguardando profundidade mínima", "sem_comprovante":"Sem comprovante", "fontes_nao_concordantes_ou_indisponiveis":"Fontes indisponíveis ou divergentes","prova_invalida_ou_indisponivel":"Comprovante inválido ou leitura indisponível","nao_consultado":"Não consultado"}.get(r.get("estado"),"Não consultado")
+    return {"nao_solicitado":"Não solicitado (opcional)",READY:"Conferida em duas fontes públicas", "aguardando_bloco":"Aguardando inclusão em bloco", "aguardando_profundidade":"Aguardando profundidade mínima", "sem_comprovante":"Sem comprovante", "fontes_nao_concordantes_ou_indisponiveis":"Fontes indisponíveis ou divergentes","prova_invalida_ou_indisponivel":"Comprovante inválido ou leitura indisponível","nao_consultado":"Não consultado"}.get(r.get("estado"),"Não consultado")
 def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="bitcoin",prior=None):
     from pypdf import PdfReader,PdfWriter
     from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer,Table,TableStyle
@@ -169,7 +218,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
         if "altura" in r:rows.extend([("Altura do bloco",r["altura"]),("Hash do bloco",r["bloco"]),("Horário do cabeçalho UTC",r["horario_bloco_utc"]),("Confirmações (mínimo)",r["confirmacoes"]),("Fontes","blockstream.info e mempool.space")])
         t=r.get("rfc3161",{})
         if t.get("estado")==tsa.READY:
-            rows.extend([("FreeTSA / RFC 3161","Imprint, nonce, assinatura CMS e cadeia fixada conferidos"),("genTime UTC",t["gen_time_utc"]),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",t.get("precisao_declarada","")),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação","Não consultada; serviço não qualificado ICP-Brasil")])
+            rows.extend([("FreeTSA / RFC 3161","Imprint, nonce, assinatura CMS e cadeia fixada conferidos"),("genTime UTC",t["gen_time_utc"]),("Horário local / intervalo",timing_text(target_timing(root,k,t))),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",t.get("precisao_declarada","")),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação","Não consultada; serviço não qualificado ICP-Brasil")])
         else:rows.append(("FreeTSA",t.get("estado","Não solicitado")))
         story.append(table(rows))
     if prior:
@@ -187,7 +236,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     for e in events:
         d=e["dados"]
         if "arquivo" in d:story.append(p(f'{d["arquivo"]} | {d["bytes"]} bytes | SHA-256 {d["sha256"]}'+(f' | duração {d["duracao_s"]} s' if "duracao_s" in d else "")+(f" | dimensões {d.get('dimensoes_px')} | região {d.get('regiao_px')} | método {d.get('metodo','não registrado')}" if e["tipo"]=="captura" else "")))
-    story.extend([p("Conferência independente","Copper"),p("Os anexos internos contêm o diário, manifesto, compromissos, comprovantes disponíveis e resultados das consultas. Compare o SHA-256 dos originais ao manifesto. Para OpenTimestamps, extraia o compromisso e o .ots correspondente e utilize o verificador oficial em https://opentimestamps.org/ ou o cliente com nó Bitcoin Core."),p("A conferência por APIs verifica a trajetória criptográfica até a raiz Merkle, o hash e a prova de trabalho do cabeçalho, e a concordância de duas fontes públicas quanto à posição na cadeia e à profundidade. Não é validação de consenso por nó próprio. O horário do bloco é referência de existência, não horário exato de captura. O comprovante do PDF assinado é externo, na auditoria. FreeTSA assina o hash e o horário do compromisso, não o conteúdo remoto, nem a data de criação. Para conferir RFC 3161, extraia os quatro anexos e o compromisso, utilize OpenSSL ts -verify com a raiz fixada e confira o hash e o nonce. Revogação não consultada; FreeTSA não é carimbo ICP-Brasil."),p("O relatório documenta o conteúdo exibido durante a coleta; as verificações dizem respeito aos arquivos, aos compromissos e ao signatário. Consulte os originais para conferência dos registros.")])
+    story.extend([p("Conferência independente","Copper"),p("Os anexos internos contêm o diário, manifesto, compromissos, comprovantes disponíveis e resultados das consultas. Compare o SHA-256 dos originais ao manifesto. Para OpenTimestamps, extraia o compromisso e o .ots correspondente e utilize o verificador oficial em https://opentimestamps.org/ ou o cliente com nó Bitcoin Core."),p("A conferência por APIs verifica a trajetória criptográfica até a raiz Merkle, o hash e a prova de trabalho do cabeçalho, e a concordância de duas fontes públicas quanto à posição na cadeia e à profundidade. Não é validação de consenso por nó próprio. O horário do bloco é referência de existência, não horário exato de captura. O comprovante do PDF assinado é externo, na auditoria. FreeTSA assina o hash e o horário do compromisso, não o conteúdo remoto, nem a data de criação. O intervalo compara o genTime externo com o fim da coleta registrado localmente (ou o horário local do marco/emissão); a classificação de proximidade usa 60 segundos apenas como referência descritiva, não como validação do relógio local. Para conferir RFC 3161, extraia os quatro anexos e o compromisso, utilize OpenSSL ts -verify com a raiz fixada e confira o hash e o nonce. Revogação não consultada; FreeTSA não é carimbo ICP-Brasil."),p("O relatório documenta o conteúdo exibido durante a coleta; as verificações dizem respeito aos arquivos, aos compromissos e ao signatário. Consulte os originais para conferência dos registros.")])
     appendix=io.BytesIO()
     def footer(c,doc):
         w,h=A4;c.setStrokeColor(colors.HexColor("#a66a42"));c.line(42,38,w-42,38);c.setFont("Helvetica",8);c.drawString(42,26,root.name);c.drawRightString(w-42,26,"Validação "+str(doc.page))
@@ -200,26 +249,27 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     a=results.get("Finalizacao/Compromisso-coleta.json",{})
     final_rows.extend([("Integridade SHA-256","Conferida: arquivos e cadeia de eventos"),
          ("Modalidade da emissão","Imediata — FreeTSA" if mode=="imediato" else "Complementar — Bitcoin"),
-         ("FreeTSA",("RFC 3161 conferido | UTC "+a["rfc3161"]["gen_time_utc"]+" | revogação não consultada") if a.get("rfc3161",{}).get("estado")==tsa.READY else "Sem comprovante conferido"),
-         ("Bitcoin",label(a)+f" | bloco {a.get('altura','-')} | {a.get('confirmacoes','-')} confirmações"),
+         ("FreeTSA",("RFC 3161 conferido | "+timing_text(collection_timing(root,a["rfc3161"]))+" | revogação não consultada") if a.get("rfc3161",{}).get("estado")==tsa.READY else "Sem comprovante conferido"),
+         ("Bitcoin (opcional)",label(a)+(f" | bloco {a['altura']} | {a.get('confirmacoes','-')} confirmações" if "altura" in a else "")),
+         ("Versão de aquisição",env.get("versao_evidence","Não registrada")),("Versão de emissão",VERSION),
          ("Formalização digital","Compromisso assinado; assinatura incorporada ao PDF na publicação."),
          ("Certificado",cert.get("subject","Não informado")),
          ("Verificação detalhada","Consulte as páginas de validação técnica e os anexos internos.")])
     with tempfile.TemporaryDirectory() as td:
         main=Path(td)/"principal.pdf"
-        publish(SimpleNamespace(root=root,events=events,prev=head,check_registered=lambda:verify(root)),pdf_only=main,final_fields=final_rows)
+        publish(SimpleNamespace(root=root,events=events,prev=head,check_registered=lambda:verify(root)),pdf_only=main,final_fields=final_rows,emission_mode=mode)
         writer=PdfWriter(clone_from=PdfReader(io.BytesIO(main.read_bytes())))
     writer.append(PdfReader(appendix))
     for name,b in attachment_data.items():writer.add_attachment(name,b)
     writer.add_attachment("Compromisso-coleta.json.p7s",manifest_sig)
     with open(dest,"xb") as f:writer.write(f)
-def finalize(root,thumb,online=True,mode="bitcoin"):
+def finalize(root,thumb,online=True,mode="imediato"):
     import assinatura
     root=Path(root);folder=location(root);commitpath=prepare(root,False)
     if not thumb:raise ValueError("Selecione o certificado")
     if not online:raise ValueError("A emissão definitiva exige nova consulta externa")
     if mode not in ("imediato","bitcoin"):raise ValueError("Modo inválido")
-    results=immediate_results(root) if mode=="imediato" else refresh(root,True)
+    results=immediate_results(root) if mode=="imediato" else refresh(root,True,bitcoin=True)
     if mode=="imediato" and results[KEY].get("rfc3161",{}).get("estado")!=tsa.READY:
         raise ValueError("FreeTSA não conferido: "+str(results[KEY].get("rfc3161",{}).get("detalhe","sem comprovante")))
     if mode=="bitcoin" and results[KEY]["estado"]!=READY:raise ValueError("Compromisso integral ainda não conferido nas duas fontes com seis confirmações")
@@ -249,7 +299,7 @@ def finalize(root,thumb,online=True,mode="bitcoin"):
                 if any(__import__("core").digest(b)!=t["comprovantes"][n] for n,b in parts.items()):raise ValueError("Comprovante RFC3161 alterado durante consulta")
                 for n,b in parts.items():attachments[k.replace("/","__")+".rfc3161__"+n]=b
         attachments["Verificacao-blockchain.json"]=(canonical(results)+"\n").encode()
-        attachments["Emissao-contexto.json"]=(canonical({"modo":mode,"emissoes_anteriores":prior})+"\n").encode()
+        attachments["Emissao-contexto.json"]=(canonical({"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior})+"\n").encode()
         sig=assinatura.sign(attachments[commitpath.name],thumb)
         cert=assinatura.check(attachments[commitpath.name],sig)
         if not cert.get("assinatura_criptografica"):raise ValueError("Assinatura do compromisso não conferida")
@@ -261,7 +311,7 @@ def finalize(root,thumb,online=True,mode="bitcoin"):
         a,b=assinatura.pdf_parts(signed);check=assinatura.check(a,b)
         if not check.get("assinatura_criptografica") or check.get("thumbprint")!=cert.get("thumbprint"):raise ValueError("Assinatura PDF não conferida ou certificado divergente")
         pdf=emission/"Relatorio-definitivo-assinado.pdf";write_new(pdf,signed)
-        record(emission/"Emissao.json",{"modo":mode,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
+        record(emission/"Emissao.json",{"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
         out=outer(root) or root.parent
         target=put(out/("Relatorio-imediato-assinado.pdf" if mode=="imediato" else pdf.name),source=pdf)
         # Retain original report inside audit; remove only the byte-identical
@@ -271,9 +321,11 @@ def finalize(root,thumb,online=True,mode="bitcoin"):
             if provisional.is_file() and not provisional.is_symlink() and hashfile(provisional)==hashfile(root/"Relatorio.pdf"):provisional.unlink()
         # Publish before requesting detached stamps. Submission is bounded
         # and parallel; no wait for blockchain inclusion or confirmations.
-        jobs={"ots_pdf":lambda:ots("stamp",pdf)}
-        if not commitpath.with_suffix(".json.ots").exists():
-            jobs["ots_coleta"]=lambda:ots("stamp",commitpath)
+        jobs={}
+        if mode=="bitcoin":
+            jobs["ots_pdf"]=lambda:ots("stamp",pdf)
+            if not commitpath.with_suffix(".json.ots").exists():
+                jobs["ots_coleta"]=lambda:ots("stamp",commitpath)
         if results[KEY].get("rfc3161",{}).get("estado")==tsa.READY:
             jobs["rfc3161_pdf"]=lambda:tsa.stamp(pdf)
         with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
@@ -369,10 +421,10 @@ def verify_final(root,pdf,online=False):
             break
     return out
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("acao",choices=["preparar","atualizar","emitir","verificar","verificar-pdf"]);p.add_argument("pasta",type=Path);p.add_argument("--pdf",type=Path);p.add_argument("--online",action="store_true");p.add_argument("--modo",choices=["imediato","bitcoin"],default="imediato");a=p.parse_args();root=original(a.pasta)
+    p=argparse.ArgumentParser();p.add_argument("acao",choices=["preparar","atualizar","emitir","verificar","verificar-pdf"]);p.add_argument("pasta",type=Path);p.add_argument("--pdf",type=Path);p.add_argument("--online",action="store_true");p.add_argument("--bitcoin",action="store_true",help="Consultar/solicitar Bitcoin explicitamente");p.add_argument("--modo",choices=["imediato","bitcoin"],default="imediato");a=p.parse_args();root=original(a.pasta)
     if a.acao=="verificar-pdf":print(json.dumps(verify_embedded(a.pasta,a.online),ensure_ascii=False,indent=2))
-    elif a.acao=="preparar":print(prepare(root,a.online))
-    elif a.acao=="atualizar":print(json.dumps(refresh(root,True),ensure_ascii=False,indent=2))
+    elif a.acao=="preparar":print(prepare(root,a.online,bitcoin=a.bitcoin))
+    elif a.acao=="atualizar":print(json.dumps(refresh(root,True,bitcoin=a.bitcoin),ensure_ascii=False,indent=2))
     elif a.acao=="emitir":
         import assinatura
         print(finalize(root,assinatura.choose(),mode=a.modo))

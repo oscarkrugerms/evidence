@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 2.4.1 — 18/12/2026
+
+- FreeTSA por padrão, Bitcoin opcional e sem consultas automáticas ou dependência na emissão imediata.
+- Evidence.exe (inicializador Windows .NET), ícone próprio, log de falha, menu Iniciar e atalho desktop opcional.
+- UTC e horário local, intervalo desde a coleta, indicação descritiva de certificação próxima/posterior, versões e estados separados.
+- Cabeçalho correto da emissão FreeTSA e preservação das provas e PDFs anteriores.
+- Testes de regressão, compilação e smoke do launcher no instalador Windows.
+
 ## 2.4.0 — 18/12/2026
 
 - Dupla ancoragem FreeTSA RFC 3161 + OpenTimestamps, com validação OpenSSL, nonce, hash e certificados fixados.

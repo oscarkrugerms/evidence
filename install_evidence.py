@@ -1,10 +1,11 @@
 """Install only Evidence; test, back up and roll back code/runtime on failure."""
-import argparse, os, sys, shutil, subprocess, uuid
+import argparse, os, sys, shutil, subprocess, uuid, tempfile
 from datetime import datetime
 from pathlib import Path
 from core import Lock, hashfile, VERSION
 
-FILES=("rfc3161.py","tests/test_evidence_v240.py","blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
+FILES=("EvidenceLauncher.cs","launcher.py","tests/test_evidence_v241.py","rfc3161.py","tests/test_evidence_v240.py","blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
+GENERATED=("Evidence.exe","Evidence.ico")
 LEGACY=("evidence_core.py","native_capture.py","tests/test_evidence.py")
 
 def run(*args,**kw):
@@ -22,6 +23,7 @@ def main():
     if any(not (src/n).is_file() for n in FILES):raise ValueError("Pacote incompleto.")
     lock=Lock(base/".app.lock")
     stage=None
+    launcher_stage=None
     try:
         runtime=base/"runtime"
         if args.portable_runtime:
@@ -49,9 +51,16 @@ def main():
         except RuntimeError:print("AVISO: FFmpeg não localizado; modo prints disponível.")
         run(py,"-m","unittest","discover","-s","tests","-v",cwd=src,env=env)
         run(py,src/"evidence_gui.py","--smoke",timeout=60)
+        if args.portable_runtime:
+            launcher_source=src
+            if any(not (src/n).is_file() for n in GENERATED):raise ValueError("Launcher ausente no pacote.")
+        else:
+            launcher_stage=tempfile.TemporaryDirectory(prefix="Evidence-launcher-")
+            launcher_source=Path(launcher_stage.name)
+            run(py,src/"launcher.py",launcher_source)
         backup=base/"backups"/("pre-v2-"+datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8])
         backup.mkdir(parents=True)
-        touched=tuple(dict.fromkeys(FILES+LEGACY))
+        touched=tuple(dict.fromkeys(FILES+GENERATED+LEGACY))
         for n in touched:
             if (base/n).is_file():
                 (backup/n).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(base/n,backup/n)
@@ -67,6 +76,10 @@ def main():
             for n in FILES:
                 (base/n).parent.mkdir(parents=True,exist_ok=True);shutil.copy2(src/n,base/n)
                 if hashfile(base/n)!=hashfile(src/n):raise RuntimeError("Falha na cópia: "+n)
+            for n in GENERATED:
+                shutil.copy2(launcher_source/n,base/n)
+                if hashfile(base/n)!=hashfile(launcher_source/n):raise RuntimeError("Falha na cópia do launcher")
+            run(base/"Evidence.exe","--smoke",timeout=60)
             for n in LEGACY:(base/n).unlink(missing_ok=True)
             run(py,base/"evidence_gui.py","--version")
         except BaseException:
@@ -79,6 +92,7 @@ def main():
         print("Backup verificado:",backup)
         print(f"Evidence {VERSION} instalado:",base)
     finally:
+        if launcher_stage:launcher_stage.cleanup()
         if stage and stage.exists():shutil.rmtree(stage)
         lock.close()
 if __name__=="__main__":main()

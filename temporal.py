@@ -39,7 +39,7 @@ def record(path,obj):write_new(path,(canonical(obj)+"\n").encode())
 def supplement(root):return Path(root).with_name(Path(root).name+"-Integridade")
 def run_mark(path,network,clock,dual=False):
     state={"operacao":"marco","arquivo":path.name,"hora_consulta":now(),"ntp":ntp_all() if clock else []}
-    if network and dual:
+    if dual:
         import rfc3161
         state["rfc3161"]=rfc3161.stamp(path)
     if network:state["ots"]=ots("stamp",path)

@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parent.parent
 sys.path.insert(0,str(ROOT))
 from install_evidence import FILES
 from core import VERSION
+from launcher import build as build_launcher
 def main():
     if os.name!="nt" or sys.prefix!=sys.base_prefix:raise RuntimeError("Use Python 3.12 x64 on a fresh Windows runner, not a venv.")
     build=ROOT/"build";payload=build/"payload";runtime=payload/"runtime"
@@ -16,6 +17,7 @@ def main():
     shutil.copytree(sys.base_prefix,runtime,ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
     for n in FILES:
         dest=payload/n;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(ROOT/n,dest)
+    build_launcher(ROOT,payload)
     exe=runtime/"python.exe"
     if not (runtime/"pythonw.exe").is_file() or not any(runtime.glob("LICENSE*")):
         raise RuntimeError("Runtime sem pythonw ou licença.")
@@ -30,6 +32,7 @@ def main():
     run("-m","unittest","discover","-s","tests","-v")
     run("evidence_gui.py","--smoke")
     run("evidence_gui.py","--version")
+    subprocess.run([str(payload/"Evidence.exe"),"--smoke"],cwd=payload,env=env,check=True,timeout=60)
     with zipfile.ZipFile(build/"evidence-payload.zip","w",zipfile.ZIP_DEFLATED,compresslevel=3) as z:
         for f in sorted(payload.rglob("*")):
             if f.is_file() and "__pycache__" not in f.parts and f.suffix!=".pyc":z.write(f,f.relative_to(payload).as_posix())

@@ -102,12 +102,13 @@ def gui(smoke=False):
             self.dest=QLineEdit(prefs.get("dest",str(Path.home())));dr=QHBoxLayout();dr.addWidget(self.dest);dr.addWidget(button("Escolher…",self.choose))
             self.context=QCheckBox("Preservar também a tela integral ao capturar região");self.context.setChecked(prefs.get("context",False))
             self.mp4=QCheckBox("Gerar MP4 consolidado ao encerrar (sem áudio)");self.mp4.setChecked(prefs.get("mp4",False))
-            self.ots=QCheckBox("Ancoragem dupla: FreeTSA + OpenTimestamps (internet)");self.ots.setChecked(prefs.get("ots",True))
+            self.tsa=QCheckBox("Certificação temporal FreeTSA (internet)");self.tsa.setChecked(prefs.get("freetsa",True))
+            self.ots=QCheckBox("Bitcoin / OpenTimestamps (opcional; pode demorar)");self.ots.setChecked(prefs.get("bitcoin_optional",False))
             self.ntp=QCheckBox("Consultar referências públicas de horário NTP");self.ntp.setChecked(prefs.get("ntp",True))
             self.sign=QCheckBox("Preparar emissão assinada (certificado na finalização)");self.sign.setChecked(prefs.get("sign",True))
             self.mode.currentIndexChanged.connect(lambda _:self.options())
-            f.addRow("Modalidade",self.mode);f.addRow("Responsável",self.operator);f.addRow("Caso / processo",self.case);f.addRow("Finalidade",self.desc);f.addRow("Pasta do caso",dr);f.addRow("",self.context);f.addRow("",self.mp4);f.addRow("",self.ots);f.addRow("",self.ntp);f.addRow("",self.sign);l.addWidget(self.form);self.options()
-            warn=QLabel("A coleta abrange todos os monitores. Feche informações alheias ao caso. A ancoragem envia compromissos criptográficos, não imagens. O PDF definitivo será emitido na Central após a conferência externa.");warn.setWordWrap(True);warn.setObjectName("warning");l.addWidget(warn)
+            f.addRow("Modalidade",self.mode);f.addRow("Responsável",self.operator);f.addRow("Caso / processo",self.case);f.addRow("Finalidade",self.desc);f.addRow("Pasta do caso",dr);f.addRow("",self.context);f.addRow("",self.mp4);f.addRow("",self.tsa);f.addRow("",self.ots);f.addRow("",self.ntp);f.addRow("",self.sign);l.addWidget(self.form);self.options()
+            warn=QLabel("A coleta abrange todos os monitores. Feche informações alheias ao caso. A ancoragem envia compromissos criptográficos, não imagens. O PDF assinado pode ser emitido na Central após conferência FreeTSA; Bitcoin é opcional.");warn.setWordWrap(True);warn.setObjectName("warning");l.addWidget(warn)
             self.startbtn=button("Iniciar sessão de coleta",self.start,True);l.addWidget(self.startbtn)
             self.status=QLabel("Pronto para iniciar.");self.status.setWordWrap(True);l.addWidget(self.status)
             self.history=QListWidget();l.addWidget(self.history,1)
@@ -116,8 +117,6 @@ def gui(smoke=False):
             self.verifybtn=button("Verificar pasta / ZIP",self.verify_dialog)
             self.sealbtn=button("Central de sessões",self.central)
             self.oldseal=button("Selagem avulsa / anterior",self.seal_dialog)
-            self.auto_running=False;self.auto_result=None
-            if not smoke:QTimer.singleShot(1000,self.auto_refresh)
             for b in (self.recoverbtn,self.verifybtn,self.sealbtn,self.oldseal):row.addWidget(b)
             l.addLayout(row)
             self.updatebtn=button("Verificar atualizações",self.check_updates)
@@ -160,10 +159,10 @@ def gui(smoke=False):
                 if not self.operator.text().strip():raise ValueError("Informe o responsável.")
                 if QMessageBox.question(self,"Confirmar coleta","A sessão pode captar informações de todos os monitores. Iniciar agora?")!=QMessageBox.StandardButton.Yes:return
                 self.hot.register()
-                atomic(config,json.dumps({"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"mp4":self.mp4.isChecked(),"ots":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
+                atomic(config,json.dumps({"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"mp4":self.mp4.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
                 self.s=Session.create(dest,mode,self.case.text(),self.operator.text(),self.desc.toPlainText(),rect,organized=True)
-                if self.ots.isChecked() or self.ntp.isChecked():
-                    self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked(),dual=True);self.anchors.mark(self.s,"inicio")
+                if self.tsa.isChecked() or self.ots.isChecked() or self.ntp.isChecked():
+                    self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked(),dual=self.tsa.isChecked());self.anchors.mark(self.s,"inicio")
                 self.rec=Recorder(self.s,rect) if mode!="prints" else None
                 self.history.clear();self.form.setEnabled(False);self.startbtn.setEnabled(False);self.recoverbtn.setEnabled(False);self.verifybtn.setEnabled(False);self.sealbtn.setEnabled(False);self.oldseal.setEnabled(False);self.updatebtn.setEnabled(False)
                 self.bar.print.setEnabled(mode!="video");self.bar.region.setEnabled(mode!="video")
@@ -225,7 +224,7 @@ def gui(smoke=False):
                 out=io.BytesIO();im.save(out,format="PNG")
                 capture_event=self.s.capture(out.getvalue(),metodo="Windows GDI via Pillow ImageGrab",captura=instant,monotonico_aquisicao_ns=mono,
                                tela_px=list(size),regiao_px=list(box) if box else None,dimensoes_px=list(im.size),contexto_seq=context_seq,papel="principal")
-                if self.anchors and self.ots.isChecked():self.anchors.mark_capture(self.s)
+                if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
             except Exception as e:
                 self.s.event("falha_captura",motivo=str(e));self.error(e)
             finally:
@@ -295,7 +294,7 @@ def gui(smoke=False):
                 s.event("selecao_relatorio",capturas_seq=self.review(s))
                 for n in __import__("core").entries(s.root):
                     if n not in s.registered() and n not in (".lock","Eventos.jsonl"):s.register(n,"artefato_recuperado",observacao="Arquivo sem evento anterior")
-                s.event("selagem_planejada",assinatura=self.sign.isChecked(),ots=self.ots.isChecked(),ntp=self.ntp.isChecked(),rfc3161=self.ots.isChecked())
+                s.event("selagem_planejada",assinatura=self.sign.isChecked(),ots=self.ots.isChecked(),ntp=self.ntp.isChecked(),rfc3161=self.tsa.isChecked())
                 s.event("encerramento")
                 extra="";seal=None
                 if self.anchors:
@@ -305,8 +304,8 @@ def gui(smoke=False):
                 status=publish(s);z=export_zip(s.root)
                 try:
                     remember(s.root)
-                    if self.ots.isChecked():
-                        finalizacao.prepare(s.root,True)
+                    if self.tsa.isChecked() or self.ots.isChecked():
+                        finalizacao.prepare(s.root,True,bitcoin=self.ots.isChecked(),tsa_enabled=self.tsa.isChecked())
                         extra+="\nColeta preservada. Na Central de sessões, emita o PDF com FreeTSA ou complemente após confirmação Bitcoin."
                     elif self.sign.isChecked():
                         extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível na central."
@@ -335,39 +334,22 @@ def gui(smoke=False):
             except Exception as e:self.error(e)
             finally:
                 if s:s.close()
-        def auto_refresh(self):
-            if self.s or self.auto_running:return
-            roots=[r for r in known() if r.is_dir() and finalizacao.location(r).is_dir()]
-            if not roots:return
-            self.auto_running=True;self.auto_result=None
-            def work():
-                errors=[]
-                for r in roots:
-                    try:
-                        if finalizacao.plan(r).get("ots"):
-                            finalizacao.refresh(r,True)
-                    except Exception as e:errors.append(str(r)+": "+str(e))
-                self.auto_result=errors
-            threading.Thread(target=work,daemon=True).start()
-            QTimer.singleShot(500,self.poll_auto)
-        def poll_auto(self):
-            if self.auto_result is None:QTimer.singleShot(500,self.poll_auto);return
-            self.auto_running=False
-            if not self.s:self.status.setText("Central de sessões atualizada."+((" Ocorrências: "+str(len(self.auto_result))) if self.auto_result else ""))
         def central(self):
-            if self.auto_running:
-                QMessageBox.information(self,"Central","Atualização externa em andamento. Tente novamente em instantes.");return
             dlg=QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(900,600)
             layout=QVBoxLayout(dlg)
-            label=QLabel("Selecione uma sessão encerrada. Emita com FreeTSA sem esperar Bitcoin; complemente quando a blockchain estiver conferida.");label.setWordWrap(True);layout.addWidget(label)
+            label=QLabel("Selecione uma sessão. FreeTSA permite emissão assinada sem Bitcoin. A blockchain é opcional.");label.setWordWrap(True);layout.addWidget(label)
             li=QListWidget();layout.addWidget(li,1)
-            details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(145);layout.addWidget(details)
+            details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(200);layout.addWidget(details)
             def fill():
                 current=li.currentItem();prior=current.data(Qt.ItemDataRole.UserRole) if current else None
                 li.clear()
                 for r in known():
                     if not r.is_dir():continue
-                    try:state=finalizacao.status(r)
+                    try:
+                        state=finalizacao.status(r)
+                        acquired,emissions=finalizacao.session_versions(r)
+                        versions=", ".join(sorted({e.get("versao_emissao","Anterior à 2.4.1 (não registrada)") for e in emissions})) or "Ainda não emitido"
+                        state+=f"\nAquisição {acquired} | Emissão {versions}"
                     except Exception as e:state="Erro: "+str(e)
                     item=QListWidgetItem(r.name+" · "+state+"\n"+str(organized.outer(r) or r));item.setData(Qt.ItemDataRole.UserRole,str(r));li.addItem(item)
                     if str(r)==prior:li.setCurrentItem(item)
@@ -379,7 +361,8 @@ def gui(smoke=False):
             def show_details():
                 try:
                     p=finalizacao.collection_progress(selected())
-                    details.setPlainText(p["texto"]+"\n"+p.get("detalhes",""))
+                    acquired,emissions=finalizacao.session_versions(selected())
+                    details.setPlainText("FreeTSA: "+{"verificado_rfc3161":"Conferido","sem_comprovante":"Sem comprovante","sem_compromisso":"Sem compromisso","invalido_ou_indisponivel":"Inválido ou indisponível","erro":"Erro"}.get(p.get("rfc3161"),"Sem compromisso")+"\nBitcoin: "+p.get("bitcoin_texto","Não consultado")+"\nAssinatura: "+(str(len(emissions))+" emissão(ões) registrada(s); use Verificar PDF" if emissions else "Ainda não emitida")+"\n"+p.get("detalhes",""))
                 except Exception as e:details.setPlainText(str(e))
             li.currentItemChanged.connect(lambda *_:show_details())
             def add():
@@ -402,12 +385,12 @@ def gui(smoke=False):
                 loop.exec();ticker.stop();worker.join();progress.close()
                 if "error" in state:raise state["error"]
                 return state["result"]
-            def update():
+            def update(bitcoin=False):
                 try:
                     r=selected()
-                    if QMessageBox.question(dlg,"Consulta externa","Atualizar FreeTSA, OpenTimestamps e fontes públicas Bitcoin?")==QMessageBox.StandardButton.Yes:
+                    if QMessageBox.question(dlg,"Consulta externa","Consultar Bitcoin e OpenTimestamps? Pode demorar." if bitcoin else "Atualizar somente FreeTSA (sem Bitcoin)?")==QMessageBox.StandardButton.Yes:
                         dlg.setEnabled(False);label.setText("Consultando provedores externos…");QApplication.processEvents()
-                        res=run_job(lambda:finalizacao.refresh(r,True));fill();label.setText("Consulta concluída. "+finalizacao.status(r))
+                        res=run_job(lambda:finalizacao.refresh(r,True,bitcoin=bitcoin));fill();label.setText("Consulta concluída. "+finalizacao.status(r))
                 except Exception as e:self.error(e)
                 finally:dlg.setEnabled(True)
             def emit(mode):
@@ -419,7 +402,7 @@ def gui(smoke=False):
                     thumb=assinatura.choose()
                     if not thumb:return
                     dlg.setEnabled(False);label.setText("Conferindo, incorporando registros técnicos e assinando…");QApplication.processEvents()
-                    pdf=run_job(lambda:finalizacao.finalize(r,thumb,mode=mode));fill();QMessageBox.information(dlg,"PDF emitido",str(pdf)+"\nO comprovante externo do próprio PDF assinado será consultado separadamente. Atualize a Central.")
+                    pdf=run_job(lambda:finalizacao.finalize(r,thumb,mode=mode));fill();label.setText("PDF assinado publicado. "+finalizacao.status(r));QMessageBox.information(dlg,"PDF emitido",str(pdf)+"\nO comprovante externo do próprio PDF assinado será consultado separadamente. Atualize a Central.")
                 except Exception as e:self.error(e)
                 finally:dlg.setEnabled(True)
             def check():
@@ -427,15 +410,15 @@ def gui(smoke=False):
                     r=selected();folder=organized.outer(r) or r.parent
                     path=QFileDialog.getOpenFileName(dlg,"Relatório definitivo",str(folder),"PDF (*.pdf)")[0]
                     if path:
-                        network=QMessageBox.question(dlg,"Verificação","Conferir também ancoragem via fontes públicas?")==QMessageBox.StandardButton.Yes
+                        network=QMessageBox.question(dlg,"Verificação","Conferir também Bitcoin via fontes públicas? (opcional)")==QMessageBox.StandardButton.Yes
                         res=run_job(lambda:finalizacao.verify_final(r,path,network));QMessageBox.information(dlg,"Verificação",json.dumps(res,ensure_ascii=False,indent=2))
                 except Exception as e:self.error(e)
             row=QHBoxLayout()
-            for b in (button("Adicionar dossiê",add),button("Atualizar",update),button("Emitir agora (FreeTSA)",lambda:emit("imediato"),True),button("Complementar Bitcoin",lambda:emit("bitcoin")),button("Verificar PDF",check)):row.addWidget(b)
-            layout.addLayout(row);fill();dlg.exec()
+            for b in (button("Adicionar dossiê",add),button("Atualizar FreeTSA",lambda:update(False)),button("Emitir PDF (FreeTSA)",lambda:emit("imediato"),True),button("Verificar PDF",check)):row.addWidget(b)
+            layout.addLayout(row)
+            optional=QHBoxLayout();optional.addWidget(QLabel("Bitcoin (opcional)"));optional.addWidget(button("Consultar Bitcoin",lambda:update(True)));optional.addWidget(button("Complementar Bitcoin",lambda:emit("bitcoin")));layout.addLayout(optional)
+            fill();dlg.exec()
         def seal_dialog(self):
-            if self.auto_running:
-                QMessageBox.information(self,"Central","Aguarde a atualização em andamento.");return
             path=QFileDialog.getExistingDirectory(self,"Pasta original do dossiê",self.dest.text())
             if not path:return
             root=organized.original(path)
@@ -470,7 +453,12 @@ def gui(smoke=False):
         def closeEvent(self,e):
             if self.s:e.ignore();self.end()
             else:self.hot.close();e.accept();QApplication.instance().quit()
+    if os.name=="nt":
+        try:ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OscarKruger.Evidence")
+        except Exception:pass
     app=QApplication(sys.argv[:1])
+    icon=Path(__file__).with_name("Evidence.ico")
+    if icon.is_file():app.setWindowIcon(QIcon(str(icon)))
     app.setQuitOnLastWindowClosed(False)
     app.setStyle("Fusion")
     app.setStyleSheet("""

@@ -74,8 +74,12 @@ ess_cert_id_alg=sha256
                     (self.d/"payload").write_bytes(data);(self.d/"sig").write_bytes(sig)
                     self.call("cms","-verify","-binary","-inform","DER","-in","sig","-content","payload","-noverify")
                     return {"assinatura_criptografica":True,"thumbprint":"test","subject":"Fictício","cadeia_windows":False}
-                with patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check),patch("finalizacao.ots",return_value={"estado":"nao_confirmado"}),patch("finalizacao.refresh",side_effect=AssertionError("immediate must not wait for Bitcoin")):
+                with patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check),patch("finalizacao.ots",side_effect=AssertionError("immediate must not submit Bitcoin")) as no_ots,patch("finalizacao.refresh",side_effect=AssertionError("immediate must not wait for Bitcoin")):
                     pdf=f.finalize(s.root,"test",mode="imediato")
+                    no_ots.assert_not_called()
+                    from pypdf import PdfReader
+                    self.assertIn("Emissão imediata",PdfReader(pdf).pages[0].extract_text())
+                    self.assertNotIn("Emissão definitiva",PdfReader(pdf).pages[0].extract_text())
                     self.assertEqual(f.verify_final(s.root,pdf)["rfc3161_coleta"]["estado"],tsa.READY)
                     self.assertIn("OK",organized.verify_presentation(organized.outer(s.root)))
                     before=hashfile(pdf)

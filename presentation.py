@@ -33,3 +33,22 @@ def model(events):
     if selection is not None and (not isinstance(selection,list) or any(x not in ids for x in selection)):raise ValueError("Seleção de relatório inválida")
     selected=[x for x in ordered if selection is None or x["event"]["seq"] in selection]
     return ordered,selected,notes_general
+
+
+def tsa_timing(gen_time, reference):
+    """Compare externally signed UTC with the locally recorded reference.
+    The 60 s classification is descriptive, not proof of the local clock.
+    """
+    try:
+        t=datetime.fromisoformat(gen_time);r=datetime.fromisoformat(reference)
+        if t.tzinfo is None or r.tzinfo is None:raise ValueError("Fuso ausente")
+        from datetime import timezone
+        delta=(t-r).total_seconds()
+        kind=("Horário externo anterior à referência local (conferir relógio)" if delta<0 else
+              "Certificação próxima à referência local (até 60 s)" if delta<=60 else
+              "Certificação posterior à referência local (mais de 60 s)")
+        return {"utc":t.astimezone(timezone.utc).isoformat(timespec="milliseconds"),
+                "local":t.astimezone(r.tzinfo).isoformat(timespec="milliseconds"),
+                "intervalo_s":round(delta,3),"classificacao":kind}
+    except (TypeError,ValueError,OverflowError):
+        return {"utc":str(gen_time or ""),"local":"Não determinado","intervalo_s":None,"classificacao":"Intervalo indeterminado"}

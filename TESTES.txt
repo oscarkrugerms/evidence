@@ -1,4 +1,4 @@
-Evidence 2.4.0 — testes locais Linux, Python 3.12, OpenSSL 3.x
+Evidence 2.4.1 — testes locais Linux, Python 3.12, OpenSSL 3.x
 
 test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok
 test_chain_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_chain_even_if_manifest_recomputed) ... ok
@@ -50,10 +50,16 @@ test_invalid (test_evidence_v230.Updates.test_invalid) ... ok
 test_order_and_channel (test_evidence_v230.Updates.test_order_and_channel) ... ok
 test_immediate_and_complement (test_evidence_v240.Timestamp.test_immediate_and_complement) ... ok
 test_real_token_nonce_digest_and_tamper (test_evidence_v240.Timestamp.test_real_token_nonce_digest_and_tamper) ... ok
+test_mark_freetsa_independent (test_evidence_v241.OptionalBitcoin.test_mark_freetsa_independent) ... ok
+test_prepare_and_update_without_bitcoin (test_evidence_v241.OptionalBitcoin.test_prepare_and_update_without_bitcoin) ... ok
+test_preserve_prior_bitcoin_result (test_evidence_v241.OptionalBitcoin.test_preserve_prior_bitcoin_result) ... ok
+test_icon (test_evidence_v241.Timing.test_icon) ... ok
+test_local_and_utc_delayed (test_evidence_v241.Timing.test_local_and_utc_delayed) ... ok
+test_near_and_inconsistent (test_evidence_v241.Timing.test_near_and_inconsistent) ... ok
 
 ----------------------------------------------------------------------
-Ran 50 tests in 3.657s
+Ran 56 tests in 4.104s
 
 OK (skipped=1)
 
-RFC 3161: autoridade de teste local, certificados RSA/EC, CMS real, nonce, digest e adulteração. Bitcoin no teste integrado é simulado; regressão usa cabeçalho real e fontes simuladas. OTS real ignorado por dependência ausente. FreeTSA ao vivo e certificado A1/A3 Windows ainda a homologar.
+Testes locais não executam o launcher Windows: compilação, execução e instalação a cargo do GitHub Actions Windows. OTS real ignorado no executor por dependência ausente. A emissão A1 e FreeTSA real da 2.4.0 foram homologadas com comprovante fornecido pelo mantenedor; nova homologação Windows recomendada.

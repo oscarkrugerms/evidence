@@ -1,5 +1,5 @@
 #ifndef AppVersion
-#define AppVersion "2.4.0"
+#define AppVersion "2.4.1"
 #endif
 [Setup]
 AppId=Evidence-oscarkrugerms
@@ -20,13 +20,17 @@ Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName=Evidence
 SetupLogging=yes
+SetupIconFile=..\build\payload\Evidence.ico
 CloseApplications=no
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 [Files]
 Source: "..\build\evidence-payload.zip"; Flags: dontcopy
+[Tasks]
+Name: desktopicon; Description: "Criar atalho na area de trabalho"; Flags: unchecked
 [Icons]
-Name: "{userprograms}\Evidence"; Filename: "{app}\Abrir-Evidence.cmd"; WorkingDir: "{app}"
+Name: "{userprograms}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; AppUserModelID: "OscarKruger.Evidence"
+Name: "{userdesktop}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "OscarKruger.Evidence"
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var

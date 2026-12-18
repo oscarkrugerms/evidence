@@ -57,7 +57,7 @@ class Workflow(unittest.TestCase):
         p=f.prepare(self.r,False);h=hashfile(p)
         self.assertEqual(p,f.prepare(self.r,False));self.assertEqual(hashfile(p),h)
         with patch("finalizacao.refresh",return_value={"Finalizacao/Compromisso-coleta.json":{"estado":"aguardando_bloco"}}):
-            with self.assertRaises(ValueError):f.finalize(self.r,"abc")
+            with self.assertRaises(ValueError):f.finalize(self.r,"abc",mode="bitcoin")
     @unittest.skipUnless(shutil.which("openssl"),"OpenSSL ausente")
     def test_final_pdf_signed_and_attachments(self):
         commit=f.prepare(self.r,False);proof=commit.with_suffix(".json.ots");proof.write_bytes(b"mock only")
@@ -72,7 +72,7 @@ class Workflow(unittest.TestCase):
             return {"assinatura_criptografica":True,"thumbprint":"test","subject":"Teste","issuer":"Teste","serial":"01","cadeia_windows":False}
         original=hashfile(self.r/"SHA256SUMS.txt")
         with patch("finalizacao.refresh",return_value=results),patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check),patch("finalizacao.ots",return_value={"estado":"nao_confirmado"}):
-            pdf=f.finalize(self.r,"test")
+            pdf=f.finalize(self.r,"test",mode="bitcoin")
             rd=PdfReader(pdf);self.assertGreater(len(rd.pages),2)
             self.assertIn("Eventos.jsonl",rd.attachments)
             self.assertIn("Finalizacao__Compromisso-coleta.json.ots",rd.attachments)

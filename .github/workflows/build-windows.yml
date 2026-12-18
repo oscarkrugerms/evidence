@@ -9,6 +9,7 @@ on:
       - '*.py'
       - '*.ps1'
       - '*.cmd'
+      - '*.cs'
       - 'tests/**'
       - 'requirements.txt'
       - 'LICENSE'
@@ -67,6 +68,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & (Join-Path $base 'runtime\python.exe') (Join-Path $base 'evidence_gui.py') --smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $launcher = Join-Path $base 'Evidence.exe'
+          if (!(Test-Path -LiteralPath $launcher)) { throw 'Missing launcher' }
+          $l = Start-Process $launcher -ArgumentList '--smoke' -Wait -PassThru
+          if ($l.ExitCode -ne 0) { throw "Launcher smoke exit $($l.ExitCode)" }
+          $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Evidence.lnk'
+          $ws = New-Object -ComObject WScript.Shell
+          if (!(Test-Path $shortcut) -or $ws.CreateShortcut($shortcut).TargetPath -ne $launcher) { throw 'Start menu shortcut invalid' }
           $uninstall = (Get-ChildItem $base -Filter 'unins*.exe' -File | Select-Object -First 1).FullName
           if (!$uninstall) { throw 'Missing uninstaller' }
           $u = Start-Process $uninstall -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
@@ -74,6 +82,8 @@ jobs:
           if (!(Test-Path (Join-Path $dossier 'sentinel.txt')) -or !(Test-Path (Join-Path $base 'preferences-v2.json'))) { throw 'Data preservation failed' }
           if ((Get-Content -LiteralPath (Join-Path $dossier 'sentinel.txt')) -ne 'preserved') { throw 'Evidence altered' }
           if (Test-Path (Join-Path $base 'evidence_gui.py')) { throw 'Program was not removed' }
+          if (Test-Path $launcher) { throw 'Launcher was not removed' }
+          if (Test-Path $shortcut) { throw 'Shortcut was not removed' }
           $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $([IO.Path]::GetFileName($exe))" | Set-Content -Encoding ascii dist/SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

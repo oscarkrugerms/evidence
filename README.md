@@ -4,13 +4,13 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 2.4.0 — em homologação no Windows.
+**Versão atual:** 2.4.1 — em homologação no Windows.
 
 ## Recursos
 
 - Sessões com capturas de tela, vídeo contínuo ou ambas, com barra flutuante e atalhos de teclado.
 - Registro encadeado de eventos, inventário SHA-256 e preservação dos arquivos originais.
-- Conferência NTP, dupla ancoragem FreeTSA (RFC 3161) e OpenTimestamps; verificação cruzada Bitcoin em duas fontes públicas.
+- Conferência NTP, ancoragem FreeTSA (RFC 3161) e OpenTimestamps opcional; verificação cruzada Bitcoin em duas fontes públicas.
 - Relatório PDF com anexos internos e assinatura digital CMS por certificado disponível no repositório do Windows.
 - PDF imediato assinado após FreeTSA conferido, sem esperar Bitcoin; PDF complementar com vínculo SHA-256 ao anterior, recuperação e verificador independente.
 
@@ -20,7 +20,7 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.4.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.4.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
 - **Atualizações:** use o botão Verificar atualizações; somente consulta o GitHub e abre a página oficial se você autorizar. Não baixa nem executa código automaticamente.
@@ -38,7 +38,7 @@ python install_evidence.py
 
 O instalador mantém um backup técnico e utiliza o runtime próprio ou o ambiente virtual exclusivo de `%LOCALAPPDATA%/PDFTools/Evidence`. Não modifica dossiês nem outras ferramentas PDFTools.
 
-Para iniciar a aplicação instalada, use `Abrir-Evidence.cmd` ou `python evidence_gui.py` no ambiente virtual correspondente.
+Para iniciar a aplicação instalada, abra `Evidence.exe` na pasta de instalação ou use o atalho do menu Iniciar criado pelo instalador. O desktop é opcional; para fixar, use o menu do Windows. O inicializador .NET usa o runtime local, sem procurar Python global, e grava `Evidence-inicializacao.log` em caso de erro. Esse arquivo pode conter caminhos locais: revise antes de compartilhar. A instalação pelo código compila o launcher com o C# do .NET Framework 4.x do Windows; se indisponível, use o instalador oficial. O CMD permanece como atalho de compatibilidade.
 
 ## Desenvolvimento e testes
 
@@ -53,14 +53,14 @@ python -m unittest discover -s tests -v
 python evidence_gui.py --smoke
 ```
 
-A versão 2.4.0 acrescenta FreeTSA à Central de sessões. O PDF imediato contém comprovantes RFC 3161; atualização Bitcoin permite emitir outro PDF sem modificar o anterior. Consulte TESTES.txt para os resultados locais e GitHub Actions para os resultados da compilação Windows. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
+A versão 2.4.1 usa FreeTSA por padrão, mantém Bitcoin como opção explícita e adiciona launcher Windows, status separados, horários UTC/local e versões de aquisição/emissão. Consulte TESTES.txt para os resultados locais e GitHub Actions para os resultados da compilação Windows. A autenticação real A1/A3, a captura Windows e as consultas online precisam de homologação em ambiente Windows. Consulte [LEIA-ME.txt](LEIA-ME.txt) e [TESTES.txt](TESTES.txt).
 
-## Dupla ancoragem e emissão
+## FreeTSA e ancoragem Bitcoin opcional
 
-1. Habilite a opção **Ancoragem dupla**. São enviados apenas compromissos SHA-256 (e nonce para FreeTSA); os dados originais permanecem locais.
-2. Encerre a coleta e abra **Central de sessões → Emitir agora (FreeTSA)**. Se o carimbo for conferido (hash, nonce, assinatura CMS, finalidade e cadeia do certificado fixado), selecione A1/A3. O PDF imediato é publicado antes de solicitar seus próprios comprovantes externos. A solicitação pode levar alguns segundos, sem depender de inclusão em bloco.
-3. **Atualizar** consulta OpenTimestamps e ambas as fontes Bitcoin. Com seis confirmações e concordância das duas fontes, **Complementar Bitcoin** gera outro PDF assinado, com as provas disponíveis e os hashes dos PDFs anteriores. Nenhum PDF existente é sobrescrito. O comprovante do próprio PDF sempre fica separado na auditoria.
-4. Dossiês antigos podem receber FreeTSA agora: o novo genTime não retroage à coleta. Provas anteriores permanecem válidas segundo seus próprios critérios.
+1. Mantenha **Certificação temporal FreeTSA** habilitada. Se desejar Bitcoin, marque a opção correspondente (desmarcada por padrão, inclusive após migrar preferências antigas). Não há consulta Bitcoin automática ao abrir o programa. São enviados apenas compromissos SHA-256 (e nonce para FreeTSA); os dados originais permanecem locais.
+2. Encerre a coleta e abra **Central de sessões → Emitir PDF (FreeTSA)**. Se o carimbo for conferido (hash, nonce, assinatura CMS, finalidade e cadeia do certificado fixado), selecione A1/A3. O PDF imediato é publicado antes de solicitar seus próprios comprovantes externos. A solicitação pode levar alguns segundos, sem depender de inclusão em bloco.
+3. **Atualizar FreeTSA** não acessa Bitcoin; use **Consultar Bitcoin** explicitamente para solicitar/atualizar OpenTimestamps e as duas fontes. Com seis confirmações e concordância das duas fontes, **Complementar Bitcoin** gera outro PDF assinado, com as provas disponíveis e os hashes dos PDFs anteriores. Nenhum PDF existente é sobrescrito. O comprovante do próprio PDF sempre fica separado na auditoria. A emissão imediata não envia nem consulta OTS; qualquer prova anterior permanece intacta.
+4. Dossiês antigos podem receber FreeTSA agora: o novo genTime não retroage à coleta. O relatório indica UTC, horário local no fuso registrado, intervalo desde o fim local e proximidade (até 60 s) ou certificação posterior. Esse limiar é descritivo, não autentica o relógio local. Provas anteriores permanecem válidas segundo seus próprios critérios.
 
 O FreeTSA é um serviço externo gratuito não qualificado, sem SLA. A implementação valida com OpenSSL e usa impressões digitais DER fixadas da raiz e do certificado TSA publicadas pelo provedor, sem confiar automaticamente em certificados recebidos. A revogação não é consultada nesta versão; o PDF declara isso expressamente. Rotação de certificado exige atualização auditada do aplicativo. A confiança na origem dessas impressões digitais é a publicação oficial do provedor; não se trata de raiz ICP-Brasil nem de auditoria independente do relógio. A ancoragem mostra existência do compromisso até o horário indicado, não garante a autenticidade do conteúdo remoto.
 

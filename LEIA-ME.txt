@@ -1,3 +1,30 @@
+Evidence 2.4.1 — leia primeiro
+=============================
+FreeTSA é a certificação padrão. Bitcoin / OpenTimestamps é opcional, desmarcado
+por padrão, inclusive ao atualizar de versões anteriores. Nenhuma consulta
+Bitcoin automática ao abrir o aplicativo, nem no fluxo de emissão FreeTSA.
+Provas Bitcoin existentes permanecem intactas. Se desejar, consulte Bitcoin
+explicitamente na Central, e emita o complemento após 6 confirmações.
+
+Abra Evidence.exe dentro de %LOCALAPPDATA%/PDFTools/Evidence ou o atalho do
+menu Iniciar criado pelo instalador EXE. Atalho desktop opcional; fixação
+manual pelo Windows. O EXE é um inicializador .NET Framework, não substitui
+o runtime Python isolado. Em falha, apresenta mensagem e grava o último
+diagnóstico em Evidence-inicializacao.log. Revise caminhos antes de compartilhar.
+Instalação pelo código: python install_evidence.py (compila o launcher usando
+o compilador C# existente no Windows; se não disponível, use o instalador).
+Preserva dossiês, preferências, backups e demais PDFTools.
+
+Central: versões de aquisição/emissão, FreeTSA, Bitcoin e emissões assinadas
+são identificados separadamente; para verificar assinaturas, use Verificar PDF.
+O relatório imediato tem cabeçalho próprio; carimbo FreeTSA em UTC e horário
+local (fuso registrado na referência), com intervalo desde o fim da coleta.
+Até 60 s é uma convenção descritiva de proximidade, não prova da exatidão
+do relógio local. Certificação posterior não retroage. A revogação FreeTSA
+continua não consultada; serviço gratuito não qualificado, sem SLA.
+
+As notas históricas abaixo não prevalecem sobre o fluxo 2.4.1.
+
 Evidence 2.4.0 — atualização
 ============================
 Esta seção prevalece sobre as notas históricas abaixo.
