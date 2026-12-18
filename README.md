@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11.
 
-**Versão atual:** 2.5.0 — em homologação no Windows.
+**Versão atual:** 2.6.0 — em homologação no Windows.
 
 ## Recursos
 
@@ -20,7 +20,7 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.5.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-2.6.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
 - **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
@@ -62,7 +62,7 @@ A versão 2.5.0 adiciona atualização integrada; desde a 2.4.1, Evidence usa Fr
 3. **Atualizar FreeTSA** não acessa Bitcoin; use **Consultar Bitcoin** explicitamente para solicitar/atualizar OpenTimestamps e as duas fontes. Com seis confirmações e concordância das duas fontes, **Complementar Bitcoin** gera outro PDF assinado, com as provas disponíveis e os hashes dos PDFs anteriores. Nenhum PDF existente é sobrescrito. O comprovante do próprio PDF sempre fica separado na auditoria. A emissão imediata não envia nem consulta OTS; qualquer prova anterior permanece intacta.
 4. Dossiês antigos podem receber FreeTSA agora: o novo genTime não retroage à coleta. O relatório indica UTC, horário local no fuso registrado, intervalo desde o fim local e proximidade (até 60 s) ou certificação posterior. Esse limiar é descritivo, não autentica o relógio local. Provas anteriores permanecem válidas segundo seus próprios critérios.
 
-O FreeTSA é um serviço externo gratuito não qualificado, sem SLA. A implementação valida com OpenSSL e usa impressões digitais DER fixadas da raiz e do certificado TSA publicadas pelo provedor, sem confiar automaticamente em certificados recebidos. A revogação não é consultada nesta versão; o PDF declara isso expressamente. Rotação de certificado exige atualização auditada do aplicativo. A confiança na origem dessas impressões digitais é a publicação oficial do provedor; não se trata de raiz ICP-Brasil nem de auditoria independente do relógio. A ancoragem mostra existência do compromisso até o horário indicado, não garante a autenticidade do conteúdo remoto.
+O FreeTSA é um serviço externo gratuito não qualificado, sem SLA. A implementação valida com OpenSSL e usa impressões digitais DER fixadas da raiz e do certificado TSA publicadas pelo provedor, sem confiar automaticamente em certificados recebidos. Na emissão 2.6.0, a CRL assinada é consultada e verificada quando disponível; ausência de resposta é registrada como inconclusiva. Uma revogação identificada impede a emissão. Não há consulta OCSP nesta versão. Rotação de certificado exige atualização auditada do aplicativo. A confiança na origem dessas impressões digitais é a publicação oficial do provedor; não se trata de raiz ICP-Brasil nem de auditoria independente do relógio. A ancoragem mostra existência do compromisso até o horário indicado, não garante a autenticidade do conteúdo remoto.
 
 Diagnóstico opcional com dados fictícios: `python rfc3161.py --teste-online` (envia apenas o hash da amostra aleatória).
 
@@ -88,3 +88,9 @@ Veja [THIRD_PARTY.md](THIRD_PARTY.md) para referências de código e licenças d
 - [Esplora API](https://github.com/Blockstream/esplora/blob/master/API.md)
 - [Mempool API](https://mempool.space/docs/api/rest)
 - [FFmpeg](https://ffmpeg.org/documentation.html)
+
+### Validação independente (2.6.0)
+
+O PDF assinado contém resumo editorial, comprovantes RFC 3161, resultado da consulta CRL, manifesto, cadeia de eventos e originais das capturas selecionadas e seus contextos até o limite agregado de 48 MiB. Os demais originais permanecem no dossiê. O HTML de consulta não tem assinatura própria. O ITI VALIDAR confere a assinatura quando aplicável; a FreeTSA permite conferir TSQ/TSR; OpenTimestamps permite conferir OTS quando disponível. O QR abre o portal ITI, não é um QR de validação individual. O verificador local de PDF dispensa o dossiê para os elementos incorporados. Não há envio automático de capturas ou URLs a terceiros.
+
+A emissão 2.6.0 também publica Evidencias.zip ao lado do PDF assinado, com todos os originais da coleta. O SHA-256 e tamanho do ZIP constam no PDF assinado; verifique ambos pelo Evidence. Não é uma assinatura CMS separada do ZIP. O ZIP não inclui o PDF final, evitando referência circular.

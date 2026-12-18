@@ -74,3 +74,23 @@ def pdf_parts(data):
     stop=offset+l
     if stop>len(raw) or any(raw[stop:]):raise ValueError("Padding CMS inválido.")
     return data[:a]+data[b:],raw[:stop]
+
+def check_offline(data,sig):
+    """Cryptographic CMS check independent of Windows trust store (no PKI trust assertion)."""
+    from rfc3161 import run
+    with tempfile.TemporaryDirectory() as td:
+        d=Path(td);(d/"data").write_bytes(data);(d/"sig").write_bytes(sig)
+        run("cms","-verify","-binary","-inform","DER","-in",d/"sig","-content",d/"data","-noverify","-signer",d/"signer.pem","-out",os.devnull)
+        pem=(d/"signer.pem").read_bytes()
+        if pem.count(b"-----BEGIN CERTIFICATE-----")!=1:raise ValueError("Quantidade de signatários inesperada")
+        details=run("x509","-in",d/"signer.pem","-noout","-subject","-issuer","-serial","-fingerprint","-sha1","-nameopt","RFC2253").decode("utf-8","replace")
+        rows=dict(line.split("=",1) for line in details.splitlines() if "=" in line)
+        thumb=next((v.replace(":","").strip() for k,v in rows.items() if "fingerprint" in k.lower()),"")
+        if not re.fullmatch(r"[A-Fa-f0-9]{40}",thumb):raise ValueError("Impressão digital do signatário não encontrada")
+        return {"assinatura_criptografica":True,"thumbprint":thumb.upper(),"subject":rows.get("subject","").strip(),"issuer":rows.get("issuer","").strip(),"serial":rows.get("serial",""),"cadeia_windows":False,"status":["Não consultada: conferência criptográfica offline; use ITI VALIDAR para ICP-Brasil."]}
+
+def check_portable(data,sig):
+    try:return check(data,sig)
+    except RuntimeError:
+        if os.name=="nt":raise
+        return check_offline(data,sig)

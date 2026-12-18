@@ -120,7 +120,7 @@ def gui(smoke=False):
             for b in (self.recoverbtn,self.verifybtn,self.sealbtn,self.oldseal):row.addWidget(b)
             l.addLayout(row)
             self.updatebtn=button("Verificar atualizações",self.check_updates)
-            l.addWidget(self.updatebtn)
+            updates_row=QHBoxLayout();updates_row.addWidget(button("Verificar PDF sem dossiê",self.verify_pdf_standalone));updates_row.addWidget(self.updatebtn);l.addLayout(updates_row)
             self.update_active=False
             if not smoke:QTimer.singleShot(1500,lambda:self.check_updates(automatic=True))
         def check_updates(self,automatic=False):
@@ -500,6 +500,28 @@ def gui(smoke=False):
                     online=QMessageBox.question(self,"Bitcoin","Verificar também no cliente OTS (Bitcoin Core necessário)?")==QMessageBox.StandardButton.Yes
                     result=temporal.verify_seal(root,folder,online)
                     QMessageBox.information(self,"Verificação",json.dumps(result,ensure_ascii=False,indent=2))
+            except Exception as e:self.error(e)
+        def verify_pdf_standalone(self):
+            if self.s or self.update_active:return
+            from PySide6.QtGui import QDesktopServices
+            from PySide6.QtCore import QUrl
+            import editorial
+            path=QFileDialog.getOpenFileName(self,"Verificar relatório assinado",self.dest.text(),"PDF (*.pdf)")[0]
+            if not path:return
+            network=QMessageBox.question(self,"Verificação","Consultar também Bitcoin (se houver comprovante)? A verificação FreeTSA é local.")==QMessageBox.StandardButton.Yes
+            try:
+                result=finalizacao.verify_embedded(path,network)
+                if "pacote_evidencias" in result and QMessageBox.question(self,"Pacote de evidências","Conferir também o ZIP vinculado à assinatura do PDF?")==QMessageBox.StandardButton.Yes:
+                    archive=QFileDialog.getOpenFileName(self,"Selecionar ZIP correspondente",str(Path(path).parent),"ZIP (*.zip)")[0]
+                    if archive:result["arquivos_originais"]=finalizacao.verify_pair(archive,result["pacote_evidencias"],__import__("pypdf").PdfReader(path).attachments["SHA256SUMS.txt"][0])
+                dlg=QDialog(self);dlg.setWindowTitle("Verificação independente do relatório");dlg.resize(760,580)
+                layout=QVBoxLayout(dlg);layout.addWidget(QLabel("Assinatura e registros internos — conferência criptográfica concluída"))
+                details=QPlainTextEdit(json.dumps(result,ensure_ascii=False,indent=2));details.setReadOnly(True);layout.addWidget(details)
+                row=QHBoxLayout()
+                for title,url in [("ITI VALIDAR",editorial.ITI),("FreeTSA Verify",editorial.FREETSA),("OpenTimestamps",editorial.OTS)]:
+                    row.addWidget(button(title,lambda checked=False,u=url:QDesktopServices.openUrl(QUrl(u))))
+                layout.addLayout(row);layout.addWidget(QLabel("Os sites externos são opcionais; nenhum documento é enviado automaticamente."))
+                dlg.exec()
             except Exception as e:self.error(e)
         def verify_dialog(self):
             choice=QMessageBox.question(self,"Verificar","Verificar arquivo ZIP? Não = selecionar pasta.",QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No|QMessageBox.StandardButton.Cancel)

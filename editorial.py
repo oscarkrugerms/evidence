@@ -1,0 +1,77 @@
+"""Presentation and embedded originals; never changes the sealed collection."""
+import hashlib, re
+from pathlib import Path
+from core import safe, digest
+from presentation import tsa_timing
+
+ITI="https://validar.iti.gov.br/"
+FREETSA="https://www.freetsa.org/index_en.php"
+OTS="https://opentimestamps.org/"
+RFC="https://www.rfc-editor.org/rfc/rfc3161"
+LIMIT_IMAGES=48*1024*1024
+KEY="Finalizacao/Compromisso-coleta.json"
+
+def signer_name(cert):
+    # Preserve the full DN in technical attachments; omit identifiers in the visual report.
+    dn=str(cert.get("subject") or "Não identificado")
+    m=re.search(r"(?:^|,\s*)CN=([^,]+)",dn,re.I)
+    return re.sub(r":\s*\d{11,14}\s*$","",(m[1] if m else dn)).strip()
+
+def embed_images(root,events,attachments,limit=LIMIT_IMAGES,allowed=None):
+    root=Path(root)
+    mapping={}; omitted=[];size=0
+    for e in events:
+        if e["tipo"]!="captura":continue
+        d=e["dados"];name=d["arquivo"];safe(name)
+        if allowed is not None and e["seq"] not in allowed:
+            omitted.append(name);continue
+        path=root/name
+        if path.is_symlink() or not path.is_file():raise ValueError("Captura original indisponível: "+name)
+        if path.stat().st_size>limit-size:
+            omitted.append(name);continue
+        raw=path.read_bytes()
+        if len(raw)>limit-size or digest(raw)!=d["sha256"]:raise ValueError("Captura divergente: "+name)
+        label=f"Original-captura-{e['seq']:06d}"+path.suffix.lower()
+        if label in attachments:raise ValueError("Anexo duplicado: "+label)
+        attachments[label]=raw;mapping[name]=label;size+=len(raw)
+    return mapping,omitted
+
+def verify_images(attachments,manifest,context,one):
+    mapping=context.get("capturas_incorporadas",{})
+    if not isinstance(mapping,dict) or len(set(mapping.values()))!=len(mapping):
+        raise ValueError("Inventário de capturas incorporadas inválido")
+    if {n for n in attachments if n.startswith("Original-captura-")}!=set(mapping.values()):
+        raise ValueError("Anexo original sem referência conhecida")
+    for name,label in mapping.items():
+        safe(name)
+        if not re.fullmatch(r"Original-captura-\d{6,}\.[a-z0-9]+",label) or name not in manifest or digest(one(label))!=manifest[name]:
+            raise ValueError("Captura incorporada divergente: "+name)
+    return len(mapping)
+
+def summary(events,results,cert,mapping,omitted,mode,crl=None):
+    rows=[];good=0
+    for k,r in results.items():
+        if k!=KEY and not k.startswith("Marcos/"):continue
+        t=r.get("rfc3161",{})
+        if t.get("estado")!="verificado_rfc3161":continue
+        good+=1
+        if k==KEY:
+            title="Selagem do conjunto"
+            ref=next((e for e in reversed(events) if e["tipo"]=="fim_coleta"),events[-1])["local"]
+        else:
+            title="Início" if "-inicio-" in k else "Fim da coleta" if "-fim-" in k else "Captura" if "-captura-" in k else "Marco intermediário"
+            ref=events[0]["local"]
+        timing=tsa_timing(t.get("gen_time_utc"),ref)
+        rows.append((title,timing["local"],timing["utc"]))
+    rows.sort(key=lambda x:x[2])
+    final=results.get(KEY,{})
+    expected=sum(1 for k in results if k==KEY or k.startswith("Marcos/"))
+    btc=final.get("estado")=="verificado_duas_fontes"
+    signer=signer_name(cert)
+    links=[("ITI VALIDAR — assinatura digital",ITI),("FreeTSA — Online Signature / Verify (TSQ + TSR)",FREETSA)]
+    if mode=="bitcoin" or btc or any(r.get("sha256_ots") for r in results.values()):links.append(("OpenTimestamps — comprovante e arquivo correspondente",OTS))
+    if btc and re.fullmatch(r"[a-fA-F0-9]{64}",str(final.get("bloco",""))):
+        links.extend([("Bloco Bitcoin — Blockstream","https://blockstream.info/block/"+final["bloco"]),("Bloco Bitcoin — mempool.space","https://mempool.space/block/"+final["bloco"])])
+    crl_text={"sem_revogacao_na_crl":"Certificado TSA sem revogação na CRL assinada consultada","revogado_na_crl":"Certificado TSA revogado na CRL consultada","indisponivel":"Consulta CRL indisponível"}.get((crl or {}).get("estado"),"Revogação não consultada")
+    return {"crl_text":crl_text,"marcos":rows,"tsa_ok":good,"tsa_total":expected,"eventos":len(events),"signatario":signer,
+            "cadeia":bool(cert.get("cadeia_windows")),"bitcoin":btc,"incorporadas":len(mapping),"externas":len(omitted),"links":links}

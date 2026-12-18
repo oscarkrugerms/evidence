@@ -1,3 +1,6 @@
+Evidence 2.6.0 — Linux, Python 3.12
+71 testes: 69 passaram, 2 ignorados (OTS não instalado e PowerShell Windows). Compilação Python OK. Testes criptográficos de CRL sintética, manipulação de originais incorporados e relatório. PDF real de versão anterior verificado offline (CMS, cadeia e quatro compromissos RFC 3161). Interface PySide6, A1/A3, consulta FreeTSA real e instalador Windows exigem homologação adicional.
+
 Evidence 2.5.0 — testes locais Linux, Python 3.12
 
 test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok

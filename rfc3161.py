@@ -168,3 +168,32 @@ if __name__=="__main__":
         print(run("version").decode().strip());raise SystemExit(0)
     print(json.dumps(result,ensure_ascii=False,indent=2))
     raise SystemExit(0 if result["estado"]==READY else 1)
+
+CRL_URL="https://www.freetsa.org/crl/root_ca.crl"
+def verify_crl(raw,root,leaf,at=None):
+    """Validate the signed CRL at the stated consultation instant; not historical OCSP."""
+    pem_pin(root,ROOT_PIN);pem_pin(leaf,LEAF_PIN)
+    at=at or datetime.now(timezone.utc).isoformat()
+    dt=datetime.fromisoformat(at)
+    if dt.tzinfo is None:raise ValueError("Consulta CRL sem fuso")
+    if not 0<len(raw)<=262144:raise ValueError("CRL vazia ou excessiva")
+    with tempfile.TemporaryDirectory() as td:
+        d=Path(td);(d/"empty").mkdir()
+        for n,b in (("root.pem",root),("leaf.pem",leaf),("crl.raw",raw)):(d/n).write_bytes(b)
+        fmt="PEM" if raw.lstrip().startswith(b"-----BEGIN") else "DER"
+        pem=run("crl","-inform",fmt,"-in",d/"crl.raw","-outform","PEM");(d/"crl.pem").write_bytes(pem)
+        dates=run("crl","-in",d/"crl.pem","-noout","-lastupdate","-nextupdate").decode("ascii","replace")
+        try:
+            run("verify","-CAfile",d/"root.pem","-CApath",d/"empty","-no-CAstore","-CRLfile",d/"crl.pem","-crl_check","-attime",int(dt.timestamp()),d/"leaf.pem")
+            state="sem_revogacao_na_crl"
+        except ValueError as e:
+            if re.search(r"error 23 at 0 depth lookup: certificate revoked",str(e),re.I):state="revogado_na_crl"
+            else:raise
+    return {"estado":state,"consulta_utc":at,"sha256_crl":hashlib.sha256(raw).hexdigest(),"periodo_crl":dates.strip()}
+
+def consult_crl(parts):
+    at=datetime.now(timezone.utc).isoformat()
+    try:
+        raw=fetch(CRL_URL)
+        return verify_crl(raw,parts["raiz.pem"],parts["tsa.pem"],at),raw
+    except Exception as e:return {"estado":"indisponivel","consulta_utc":at,"detalhe":str(e)[:500]},None

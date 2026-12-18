@@ -56,7 +56,7 @@ def temporal_fields(root,events):
     rows.append(("Assinatura digital","Solicitada; confira a assinatura incorporada ao PDF e o manifesto complementar." if plan.get("assinatura") else "Não solicitada neste encerramento; selagem posterior possível."))
     rows.append(("Selo final","Consulte a seção de finalização, quando emitida, para os resultados das verificações posteriores à coleta."))
     return rows
-def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
+def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=None, html_path=None, html_base=None):
     s.check_registered()
     if s.events[-1]["tipo"] not in ("encerramento","encerramento_recuperado"):raise RuntimeError("Sessão ainda aberta")
     root=s.root; start=s.events[0];end=s.events[-1];d=start["dados"]
@@ -71,8 +71,8 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
     selected_ids={x["event"]["seq"] for x in selected}
     note_targets={n["seq"]:labels[x["event"]["seq"]] for x in images for n in x["notes"]}
     dur=duration(stop["monotonico_ns"]-start["monotonico_ns"]) if start["epoca_monotonica"]==stop["epoca_monotonica"] else "Indeterminada (interrupção)"
-    state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Encerrada sem ocorrências registradas"
-    fields=[("Identificador",root.name),("Responsável declarado",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
+    state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Coleta concluída sem ocorrências registradas"
+    fields=[("Identificador",root.name),("Responsável pela coleta",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
             ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Fim da coleta",br(stop["local"])),
             ("Duração registrada",dur),("Estado",state)]
     summary=f"{len(images)} capturas principais ({sum(bool(x['event']['dados'].get('regiao_px')) for x in images)} regiões), {len(contexts)} imagens de contexto, {len(videos)} segmentos de vídeo, {len(warnings)} ocorrências."
@@ -96,28 +96,48 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
     table{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}td,th{padding:8px;border-bottom:1px solid #d9e0e5;text-align:left;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}th{background:#18354c;color:white}
     figure{margin:20px 0;break-inside:avoid}img{max-width:100%;max-height:680px;object-fit:contain;border:1px solid #d9e0e5}figcaption{font-size:13px}.note{background:#fbf3eb;padding:10px;border-left:3px solid #a66a42;white-space:pre-wrap}.fine{font-size:12px;color:#516575;overflow-wrap:anywhere}a{color:#18354c}
     @page{size:A4;margin:14mm}@page wide{size:A4 landscape;margin:12mm}@media print{body{background:white}main{margin:0;padding:0;max-width:none}header{print-color-adjust:exact}thead{display:table-header-group}figure.wide{page:wide;break-before:page}.capture{break-before:page}.capture img{max-height:175mm}.wide img{max-height:135mm}tr{break-inside:avoid}}
-    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>Evidence {VERSION}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
+    </style><main>''',f'<header><h1>Relatório de coleta de evidências digitais</h1><p>Evidence {VERSION}{E(" | Cópia de consulta da emissão assinada" if executive else " | Registro de coleta")}</p></header><div class="summary"><strong>{E(state)}</strong><br>{E(summary)}<br>{E(selection)}</div><h2>Identificação e finalidade</h2><dl>']
     for k,v in fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
     h.append('</dl><h2>Integridade e referência temporal</h2><dl>')
     for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
-    h.append('</dl><h2>Observações gerais</h2>')
+    h.append('</dl>')
+    if executive:
+        h.append('<h2>Resultado da preservação</h2><div class="summary"><strong>Integridade dos registros conferida por SHA-256</strong><br>'+E(f'{executive["eventos"]} eventos conferidos · {executive["tsa_ok"]}/{executive["tsa_total"]} compromissos com carimbo RFC 3161 conferido · {executive["incorporadas"]} capturas originais incorporadas ao PDF')+'</div>')
+        if executive['bitcoin']:h.append('<p>OpenTimestamps / Bitcoin: compromisso final conferido em duas fontes públicas.</p>')
+        h.append('<p>'+E('Signatário do compromisso: '+executive['signatario']+' · '+executive['crl_text'])+'</p>')
+        h.append('<h2>Linha do tempo certificada</h2><table><tr><th>Marco</th><th>Horário local</th><th>UTC</th></tr>')
+        for title,local,utc in executive["marcos"]:h.append(f'<tr><td>{E(title)}</td><td>{E(local)}</td><td>{E(utc)}</td></tr>')
+        h.append('</table><h2>Conferência independente</h2>')
+        for label,url in executive["links"]:h.append(f'<p><a href="{E(url)}">{E(label)}</a></p>')
+        h.append('<p class="fine">Versão de consulta HTML; a assinatura digital e os comprovantes estão no PDF correspondente.</p>')
+    if general:h.append('<h2>Observações gerais</h2>')
     for n in general:h.append(f'<p class="note">{E(note_text(n))}</p>')
-    if not general:h.append('<p>Nenhuma observação geral registrada.</p>')
-    h.append('<h2>Registros visuais destacados</h2>')
+
+    if selected:h.append('<h2>Registros visuais destacados</h2>')
     def html_image(e,title,meta):
         name=e["dados"]["arquivo"]
         with PILImage.open(root/name) as im:w,hh=im.size
         cls="capture wide" if w>hh else "capture"
-        return f'<figure class="{cls}"><h3>{E(title)}</h3><img src="{E(name)}" alt="{E(title)}"><figcaption>{E(meta)}<br>Arquivo: {E(name)}</figcaption></figure>'
+        if html_path:
+            from urllib.parse import quote
+            import os
+            name_url=quote(os.path.relpath(root/name,Path(html_base or Path(html_path).parent)).replace(os.sep,"/"))
+        else:name_url=name
+        return f'<figure class="{cls}"><h3>{E(title)}</h3><img src="{E(name_url)}" alt="{E(title)}"><figcaption>{E(meta)}<br>Arquivo: {E(name)}</figcaption></figure>'
     for x in selected:
         e=x["event"];h.append(html_image(e,labels[e["seq"]],metadata(x)))
         for n in x["notes"]:h.append(f'<p class="note">{E(note_text(n))}</p>')
         if x["context"]:h.append(html_image(x["context"],labels[x["context"]["seq"]],"Tela integral da mesma aquisição; recorte identificado no diário."))
-    if not selected:h.append('<p>Nenhuma captura destacada.</p>')
-    h.append('<h2>Gravação de vídeo</h2>')
+
+    if videos or derived:h.append('<h2>Gravação de vídeo</h2>')
     for e in videos+derived:
-        name=e["dados"]["arquivo"];h.append(f'<p><a href="{E(name)}">{E(name)}</a> — {E(LABELS[e["tipo"]])}</p>')
-    if not videos:h.append('<p>Nenhum segmento de vídeo registrado.</p>')
+        name=e["dados"]["arquivo"];link=name
+        if html_path:
+            from urllib.parse import quote
+            import os
+            link=quote(os.path.relpath(root/name,Path(html_base or Path(html_path).parent)).replace(os.sep,"/"))
+        h.append(f'<p><a href="{E(link)}">{E(name)}</a> — {E(LABELS[e["tipo"]])}</p>')
+
     h.append('<h2>Anexo técnico — cronologia</h2><table><thead><tr><th style="width:27%">Horário do evento</th><th style="width:27%">Evento</th><th>Detalhes</th></tr></thead><tbody>')
     for e in s.events:h.append(f'<tr><td>{E(br(e["local"]))}</td><td>{E(LABELS.get(e["tipo"],e["tipo"]))}</td><td>{E(detail(e))}</td></tr>')
     h.append('</tbody></table><h2>Inventário de arquivos</h2><table><thead><tr><th>Arquivo / apresentação</th><th>SHA-256</th></tr></thead><tbody>')
@@ -128,23 +148,43 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
         if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
         h.append(f'<tr><td>{E(label)}<br>{E(dd["arquivo"])}</td><td class="fine">{E(dd["sha256"])}</td></tr>')
     h.append(f'</tbody></table><p class="fine">Hash final da cadeia: {E(s.prev)}</p><h2>Metodologia e verificação</h2><p>{E(lim)}</p><p>Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4, se produzido, é um derivado; os MKV originais permanecem preservados.</p></main></html>')
-    if pdf_only is None:atomic(root/"Relatorio.html","".join(h).encode())
+    if html_path:atomic(Path(html_path),"".join(h).encode())
+    elif pdf_only is None:atomic(root/"Relatorio.html","".join(h).encode())
     styles=getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=24,leading=29,textColor=colors.HexColor(NAVY),spaceAfter=12))
-    styles.add(ParagraphStyle(name="Section",fontName="Helvetica-Bold",fontSize=14,leading=18,textColor=colors.HexColor(COPPER),spaceBefore=13,spaceAfter=7))
+    styles.add(ParagraphStyle(name="Section",fontName="Helvetica-Bold",fontSize=13,leading=16,textColor=colors.HexColor(COPPER),spaceBefore=8,spaceAfter=5))
     styles.add(ParagraphStyle(name="Small",fontName="Helvetica",fontSize=8.5,leading=11,textColor=colors.HexColor(NAVY),wordWrap="CJK"))
     styles.add(ParagraphStyle(name="Note",fontName="Helvetica",fontSize=10,leading=14,backColor=colors.HexColor("#fbf3eb"),borderPadding=8,spaceBefore=10,spaceAfter=10,wordWrap="CJK"))
     styles["BodyText"].fontSize=10;styles["BodyText"].leading=14;styles["BodyText"].wordWrap="CJK"
     def p(t,style="BodyText"):return Paragraph(escape(str(t)).replace("\n","<br/>"),styles[style])
     def table(rows,widths):
         t=Table(rows,colWidths=widths,repeatRows=1,hAlign="LEFT",splitByRow=1,splitInRow=1)
-        t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e5edf2")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f5f7f8")]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
+        t.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#e5edf2")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#f5f7f8")]),("VALIGN",(0,0),(-1,-1),"TOP"),("TOPPADDING",(0,0),(-1,-1),2),("BOTTOMPADDING",(0,0),(-1,-1),2)]))
         return t
     pw,ph=A4;lw,lh=landscape(A4);width=pw-84
     story=[p("Relatório de coleta de evidências digitais","Navy"),p("Evidence "+VERSION+(" | Emissão imediata — FreeTSA" if emission_mode=="imediato" else " | Emissão complementar — Bitcoin" if emission_mode=="bitcoin" else " | Emissão assinada" if final_fields is not None else " | Registro de coleta"),"Small"),Spacer(1,12),p(state,"Section"),p(summary),p(selection),p("Identificação e finalidade","Section"),
-           table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields],[145,width-145]),p("Integridade e referência temporal","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in time_fields],[145,width-145]),p("Observações gerais","Section")]
-    for n in general:story.append(p(note_text(n),"Note"))
-    if not general:story.append(p("Nenhuma observação geral registrada."))
+           table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields],[145,width-145]),p("Integridade e referência temporal","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in time_fields],[145,width-145]), ]
+    if executive:
+        # Compact executive cover precedes the media; no conclusion is inferred
+        # from missing or pending confirmations.
+        from reportlab.graphics.barcode.qr import QrCodeWidget
+        from reportlab.graphics.shapes import Drawing
+        def qr(url):
+            w=QrCodeWidget(url);x,y,X,Y=w.getBounds();d=Drawing(50,50,transform=[50/(X-x),0,0,50/(Y-y),0,0]);d.add(w);return d
+        story=[p("Relatório de evidências digitais","Navy"),p("Evidence "+VERSION+" | "+("Emissão imediata — FreeTSA" if emission_mode=="imediato" else "Emissão complementar — Bitcoin"),"Small"),
+          p("Integridade dos registros conferida","Section"),p(state),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
+          table([[p("SHA-256","Small"),p("Eventos conferidos","Small"),p("Certificação temporal","Small")],
+              [p("Arquivos e cadeia"),p(str(executive["eventos"])),p(f'{executive["tsa_ok"]}/{executive["tsa_total"]} compromissos RFC 3161 conferidos')]], [width/3]*3),
+          p("Identificação da coleta","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields if k!="Estado"],[145,width-145]),
+          p("Formalização digital","Section"),p("Signatário do compromisso: "+executive["signatario"]),p("Assinatura digital incorporada neste PDF; verificar no ITI VALIDAR quando aplicável.","Small"),p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada na consulta Windows"),"Small"),
+          p("FreeTSA: "+executive.get("crl_text","Revogação não consultada"),"Small"),p("Capturas originais no PDF: "+str(executive["incorporadas"])+("; demais no dossiê: "+str(executive["externas"]) if executive["externas"] else ""),"Small"),
+          p("Conferência independente","Section"),
+          table([[qr(executive["links"][0][1]),p("ITI VALIDAR — acesse o endereço pelo QR Code e selecione o PDF digital assinado. O QR não contém o documento nem representa resultado de validação.\n"+executive["links"][0][1],"Small")]], [72,width-72])]
+        if executive["bitcoin"]:story.append(p("OpenTimestamps / Bitcoin: compromisso final conferido em duas fontes públicas.","Small"))
+        story.extend([p("Linha do tempo certificada","Section"),table([[p("Marco","Small"),p("Horário local","Small"),p("UTC","Small")]]+[[p(k,"Small"),p(l,"Small"),p(u,"Small")] for k,l,u in executive["marcos"][:4]],[115,(width-115)/2,(width-115)/2]),p(("Demais marcos no anexo técnico. " if len(executive["marcos"])>4 else "")+"O carimbo temporal comprova a existência do compromisso até o horário certificado. Os horários de captura são registrados pelo equipamento.","Small")])
+    if general:
+        story.append(p("Observações gerais","Section"))
+        for n in general:story.append(p(note_text(n),"Note"))
     def image_page(e,title,meta,notes):
         path=root/e["dados"]["arquivo"]
         with PILImage.open(path) as im:w,hh=im.size
@@ -164,7 +204,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None):
         dd=e["dados"];label=labels.get(e["seq"],LABELS.get(e["tipo"],e["tipo"]))
         if e["tipo"]=="captura" and dd.get("papel")!="contexto":label+=" — "+("destacada" if e["seq"] in selected_ids else "não destacada")
         story.extend([p(label+" · "+dd["arquivo"]),p("SHA-256: "+dd["sha256"],"Small"),Spacer(1,5)])
-    story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim),p("Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4 é derivado dos segmentos MKV, quando disponível.")])
+    story.extend([p("Hash final da cadeia: "+s.prev,"Small"),p("Metodologia e verificação","Section"),p(lim if not executive else "Os registros e os comprovantes técnicos são apresentados nas páginas de validação. A integridade é conferida em relação ao manifesto e aos compromissos."),p("Consulte Eventos.jsonl e SHA256SUMS.txt. O MP4 é derivado dos segmentos MKV, quando disponível.")])
     target=Path(pdf_only) if pdf_only is not None else root/"Relatorio.pdf"
     tmp=target.with_suffix(".pdf.tmp")
     def footer(c,doc):

@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, time, uuid, zipfile, platform
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 ZERO = "0"*64
 LIMIT = "O registro documenta o conteúdo exibido durante a sessão. Integridade dos arquivos, identificação do signatário e referência temporal são verificações distintas; não autenticam, por si, a origem remota ou a veracidade do conteúdo exibido."
 def now():
@@ -80,7 +80,7 @@ class Session:
         s=cls(root)
         try:
             s.event("inicio",modo=mode,caso=case,operador=operator,finalidade=description,
-                    ambiente={"sistema":platform.platform(),"versao_evidence":VERSION,"display":display,"codigo_sha256":{n:hashfile(Path(__file__).with_name(n)) for n in ("core.py","evidence_gui.py","recording.py","temporal.py","blockchain.py","finalizacao.py","rfc3161.py","reports.py")}})
+                    ambiente={"sistema":platform.platform(),"versao_evidence":VERSION,"display":display,"codigo_sha256":{n:hashfile(Path(__file__).with_name(n)) for n in ("core.py","evidence_gui.py","recording.py","temporal.py","blockchain.py","finalizacao.py","rfc3161.py","reports.py","editorial.py","assinatura.py")}})
             return s
         except BaseException: s.close(); raise
     def event(self,kind,**fields):
@@ -184,10 +184,12 @@ def verify(source):
         return f"OK: {len(expected)} arquivos (formato anterior); integridade relativa ao manifesto."
     finally:
         if z: z.close()
-def export_zip(root):
+def export_zip(root,destination=None):
     root=Path(root); verify(root)
-    dest=root.with_name(root.name+".zip")
-    if dest.exists(): dest=root.with_name(root.name+"-"+uuid.uuid4().hex[:8]+".zip")
+    dest=Path(destination) if destination is not None else root.with_name(root.name+".zip")
+    if dest.exists():
+        if destination is not None:raise FileExistsError(dest)
+        dest=root.with_name(root.name+"-"+uuid.uuid4().hex[:8]+".zip")
     tmp=dest.with_suffix(".part-"+uuid.uuid4().hex)
     try:
         with zipfile.ZipFile(tmp,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=1,allowZip64=True) as z:

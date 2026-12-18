@@ -94,3 +94,21 @@ ess_cert_id_alg=sha256
                     self.assertEqual(hashfile(pdf),before);self.assertEqual(hashfile(p),original)
                     self.assertEqual(f.verify_final(s.root,pdf2)["rfc3161_coleta"]["estado"],tsa.READY)
             finally:s.close()
+    def test_real_crl_signed_and_tamper(self):
+        with patch.multiple(tsa,**self.pins):
+            index=self.d/"crl-index.txt";index.write_text("")
+            (self.d/"crl-number").write_text("01\n")
+            (self.d/"crl.cnf").write_text("""[ca]
+default_ca=CA_default
+[CA_default]
+database=crl-index.txt
+crlnumber=crl-number
+certificate=root.pem
+private_key=root.key
+default_md=sha256
+default_crl_days=1
+""")
+            raw=self.call("ca","-gencrl","-config","crl.cnf","-out","crl.pem") or (self.d/"crl.pem").read_bytes()
+            result=tsa.verify_crl(raw,self.root,self.leaf)
+            self.assertEqual(result["estado"],"sem_revogacao_na_crl")
+            with self.assertRaises(ValueError):tsa.verify_crl(raw[:-30],self.root,self.leaf)

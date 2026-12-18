@@ -1,3 +1,9 @@
+Evidence 2.6.0 — relatório e validação independente
+
+Instale ou atualize pela release oficial; a partir da 2.5.0 use Verificar atualizações. O PDF contém comprovantes e originais selecionados/contextos até 48 MiB; o restante permanece no dossiê. Consulta CRL FreeTSA na emissão, quando disponível, com verificação criptográfica e registro de indisponibilidade. OCSP não implementado. O QR abre o site ITI. HTML de consulta sem assinatura própria. Verificar PDF sem dossiê confere os elementos incorporados; a validação externa é opcional.
+
+Histórico das versões anteriores:
+
 Evidence 2.5.0 — atualizações integradas
 ======================================
 Instale a 2.5.0 uma primeira vez pelo EXE oficial do GitHub. A partir dela,
@@ -379,3 +385,5 @@ a existência de .ots. Não houve acesso a servidores OTS neste ambiente de
 desenvolvimento. A mudança de resolução DLL foi testada por simulação e
 o requisito criptográfico com libcrypto real em Linux.
 Referência: https://github.com/petertodd/python-bitcoinlib/issues/262
+
+A emissão 2.6.0 também publica Evidencias.zip ao lado do PDF assinado, com todos os originais da coleta. O SHA-256 e tamanho do ZIP constam no PDF assinado; verifique ambos pelo Evidence. Não é uma assinatura CMS separada do ZIP. O ZIP não inclui o PDF final, evitando referência circular.

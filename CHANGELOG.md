@@ -1,3 +1,11 @@
+# Evidence 2.6.0
+
+- Relatório editorial, linha do tempo, links de validação independente e QR do portal ITI.
+- Capturas originais selecionadas e contexto incorporados com conferência de hash e limite agregado de 48 MiB.
+- Consulta e verificação de CRL FreeTSA na emissão, com registro de indisponibilidade.
+- Verificação independente do PDF sem dossiê e HTML de consulta.
+- Bitcoin opcional preservado.
+
 # Histórico de versões
 
 ## 2.5.0 — 18/12/2026
@@ -45,3 +53,5 @@
 - Central de sessões e emissão definitiva em duas etapas.
 - PDF com anexos técnicos, verificação dos comprovantes e assinatura digital.
 - Organização dos originais e da auditoria em subpasta; preservação dos registros anteriores.
+
+A emissão 2.6.0 também publica Evidencias.zip ao lado do PDF assinado, com todos os originais da coleta. O SHA-256 e tamanho do ZIP constam no PDF assinado; verifique ambos pelo Evidence. Não é uma assinatura CMS separada do ZIP. O ZIP não inclui o PDF final, evitando referência circular.
