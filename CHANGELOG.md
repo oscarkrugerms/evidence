@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 2.5.0 — 18/12/2026
+
+- Consulta automática ao abrir, somente releases estáveis, e consulta manual.
+- Download autorizado do EXE oficial e manifesto SHA-256, progresso, cancelamento, limites de tamanho, verificação de origem e digest GitHub quando presente.
+- Handoff PowerShell isolado, rechecagem SHA-256, espera pelo encerramento do GUI e launcher, instalação com backup e reabertura.
+- Sem alterações na coleta, na ancoragem, nos dossiês ou nos demais PDFTools.
+- Instalador ainda sem assinatura de código; a confiança de distribuição permanece no GitHub.
+
 ## 2.4.1 — 18/12/2026
 
 - FreeTSA por padrão, Bitcoin opcional e sem consultas automáticas ou dependência na emissão imediata.

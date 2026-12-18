@@ -1,3 +1,19 @@
+Evidence 2.5.0 — atualizações integradas
+======================================
+Instale a 2.5.0 uma primeira vez pelo EXE oficial do GitHub. A partir dela,
+a consulta de releases estáveis acontece ao abrir e no botão Verificar
+atualizações. Requer internet apenas para consultar/baixar; não impede coleta
+offline. Nenhuma instalação sem confirmação e nenhuma durante uma sessão.
+A release deve conter Evidence-X.Y.Z-win64-setup.exe e SHA256SUMS.txt. O
+SHA-256 é conferido antes de executar, junto com tamanho e digest GitHub
+quando disponível. O teste de integridade não substitui assinatura de código
+independente. Depois do download, o app fecha, o instalador mostra progresso,
+mantém backup e reabre o Evidence. Não reinicia o PC. Cancelamentos e downloads
+incompletos não substituem arquivos. Em falha, os logs ficam em:
+%LOCALAPPDATA%/PDFTools/Evidence-updates/update-*/.
+Reabra pelo atalho do menu Iniciar. Dossiês e preferências são preservados.
+A primeira instalação desta versão ainda requer o instalador manual.
+
 Evidence 2.4.1 — leia primeiro
 =============================
 FreeTSA é a certificação padrão. Bitcoin / OpenTimestamps é opcional, desmarcado

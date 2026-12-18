@@ -1,4 +1,4 @@
-Evidence 2.4.1 — testes locais Linux, Python 3.12, OpenSSL 3.x
+Evidence 2.5.0 — testes locais Linux, Python 3.12
 
 test_artifact_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_artifact_even_if_manifest_recomputed) ... ok
 test_chain_even_if_manifest_recomputed (test_evidence_v2.Sessions.test_chain_even_if_manifest_recomputed) ... ok
@@ -56,10 +56,21 @@ test_preserve_prior_bitcoin_result (test_evidence_v241.OptionalBitcoin.test_pres
 test_icon (test_evidence_v241.Timing.test_icon) ... ok
 test_local_and_utc_delayed (test_evidence_v241.Timing.test_local_and_utc_delayed) ... ok
 test_near_and_inconsistent (test_evidence_v241.Timing.test_near_and_inconsistent) ... ok
+test_bad_asset_url (test_evidence_v250.UpdateTests.test_bad_asset_url) ... ok
+test_github_digest (test_evidence_v250.UpdateTests.test_github_digest) ... ok
+test_incomplete_and_cancel (test_evidence_v250.UpdateTests.test_incomplete_and_cancel) ... ok
+test_manifest_exact (test_evidence_v250.UpdateTests.test_manifest_exact) ... ok
+test_no_downgrade_or_preview (test_evidence_v250.UpdateTests.test_no_downgrade_or_preview) ... ok
+test_oversized (test_evidence_v250.UpdateTests.test_oversized) ... ok
+test_powershell_helper_parses (test_evidence_v250.UpdateTests.test_powershell_helper_parses) ... skipped 'Validação PowerShell somente Windows'
+test_redirect (test_evidence_v250.UpdateTests.test_redirect) ... ok
+test_sha_mismatch (test_evidence_v250.UpdateTests.test_sha_mismatch) ... ok
+test_valid_download (test_evidence_v250.UpdateTests.test_valid_download) ... ok
 
 ----------------------------------------------------------------------
-Ran 56 tests in 4.104s
+Ran 66 tests in 3.746s
 
-OK (skipped=1)
+OK (skipped=2)
 
-Testes locais não executam o launcher Windows: compilação, execução e instalação a cargo do GitHub Actions Windows. OTS real ignorado no executor por dependência ausente. A emissão A1 e FreeTSA real da 2.4.0 foram homologadas com comprovante fornecido pelo mantenedor; nova homologação Windows recomendada.
+Smoke GUI, compilação, instalação e sintaxe PowerShell: pendentes da CI Windows (PySide6 e PowerShell não disponíveis neste executor).
+O fluxo de download usa respostas sintéticas de teste; execução e reabertura reais do atualizador precisam de homologação Windows com release publicada.

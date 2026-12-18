@@ -121,27 +121,85 @@ def gui(smoke=False):
             l.addLayout(row)
             self.updatebtn=button("Verificar atualizações",self.check_updates)
             l.addWidget(self.updatebtn)
-        def check_updates(self):
-            if self.s:return
+            self.update_active=False
+            if not smoke:QTimer.singleShot(1500,lambda:self.check_updates(automatic=True))
+        def check_updates(self,automatic=False):
+            if self.s or self.update_active or (automatic and QApplication.activeModalWidget()):return
             import updates
             from PySide6.QtGui import QDesktopServices
             from PySide6.QtCore import QUrl
-            preview=QMessageBox.question(self,"Atualizações","Incluir versões em homologação (pré-releases)?")==QMessageBox.StandardButton.Yes
+            self.update_active=True
             self.updatebtn.setEnabled(False)
+            self.startbtn.setEnabled(False)
             state={}
+            def reset():
+                self.update_active=False
+                self.updatebtn.setEnabled(not bool(self.s))
+                self.startbtn.setEnabled(not bool(self.s))
             def run():
-                try:state["result"]=updates.check(previews=preview)
+                try:state["result"]=updates.check()
                 except Exception as e:state["error"]=str(e)
             worker=threading.Thread(target=run,daemon=True);worker.start()
             def done():
                 if worker.is_alive():QTimer.singleShot(150,done);return
-                self.updatebtn.setEnabled(not bool(self.s))
-                if self.s:return
-                if "error" in state:self.error("Não foi possível consultar versões: "+state["error"]);return
+                reset()
+                if self.s or (automatic and QApplication.activeModalWidget()):return
+                if "error" in state:
+                    if not automatic:self.error("Não foi possível consultar versões: "+state["error"])
+                    return
                 new=state.get("result")
-                if not new:QMessageBox.information(self,"Atualizações","Nenhuma versão mais recente encontrada no canal escolhido.");return
-                if QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+(" (em homologação)" if new["pre_release"] else "")+" disponível. Abrir página oficial no GitHub? Nenhum arquivo será instalado automaticamente.")==QMessageBox.StandardButton.Yes:
-                    QDesktopServices.openUrl(QUrl(new["url"]))
+                if not new:
+                    if not automatic:QMessageBox.information(self,"Atualizações","Você está usando a versão mais recente.")
+                    return
+                if not updates.downloadable(new) or os.name!="nt":
+                    if not automatic and QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+" disponível. Instalador verificável não encontrado nesta release. Abrir página oficial?")==QMessageBox.StandardButton.Yes:
+                        QDesktopServices.openUrl(QUrl(new["url"]))
+                    return
+                if QMessageBox.question(self,"Atualização disponível","Evidence "+new["versao"]+" está disponível. Baixar, verificar e instalar agora? O Evidence será fechado e reaberto após a instalação. Seus dossiês e preferências serão preservados. O instalador ainda não possui assinatura de código.")!=QMessageBox.StandardButton.Yes:return
+                self.download_update(new)
+            QTimer.singleShot(150,done)
+        def download_update(self,release):
+            import updates
+            if self.s or self.update_active:return
+            self.update_active=True
+            self.updatebtn.setEnabled(False)
+            self.startbtn.setEnabled(False)
+            cancelled=threading.Event()
+            state={"done":0,"total":0}
+            dialog=QProgressDialog("Baixando instalador oficial…","Cancelar",0,100,self)
+            dialog.setWindowTitle("Atualização Evidence")
+            dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+            dialog.setAutoClose(False);dialog.setAutoReset(False)
+            dialog.canceled.connect(cancelled.set)
+            dialog.setValue(0);dialog.show()
+            def progress(done,total):state.update(done=done,total=total)
+            def run():
+                try:state["result"]=updates.download(release,progress=progress,cancelled=cancelled.is_set)
+                except Exception as e:state["error"]=str(e)
+            worker=threading.Thread(target=run,daemon=True);worker.start()
+            def reset():
+                self.update_active=False
+                self.updatebtn.setEnabled(not bool(self.s))
+                self.startbtn.setEnabled(not bool(self.s))
+            def done():
+                if worker.is_alive():
+                    if not cancelled.is_set() and state["total"]:dialog.setValue(min(99,int(state["done"]*100/state["total"])))
+                    QTimer.singleShot(150,done);return
+                dialog.hide()
+                if cancelled.is_set():
+                    if "result" in state:
+                        import shutil
+                        shutil.rmtree(state["result"][0].parent,ignore_errors=True)
+                    reset();return
+                if "error" in state:
+                    reset();self.error("Atualização não instalada: "+state["error"]);return
+                try:
+                    exe,digest=state["result"]
+                    updates.handoff(exe,digest)
+                except Exception as e:
+                    reset();self.error("Não foi possível iniciar a instalação: "+str(e));return
+                self.update_active=False
+                self.close()
             QTimer.singleShot(150,done)
         def options(self):
             self.context.setEnabled(self.mode.currentData()!="video");self.mp4.setEnabled(self.mode.currentData()!="prints")
@@ -150,7 +208,7 @@ def gui(smoke=False):
             p=QFileDialog.getExistingDirectory(self,"Pasta do caso",self.dest.text())
             if p:self.dest.setText(p)
         def start(self):
-            if self.s:return
+            if self.s or self.update_active:return
             mode=self.mode.currentData()
             try:
                 rect=bounds(); dest=Path(self.dest.text())
@@ -451,6 +509,7 @@ def gui(smoke=False):
                 try:QMessageBox.information(self,"Verificação",organized.verify_presentation(p) if Path(p).is_dir() else verify(p))
                 except Exception as e:self.error(e)
         def closeEvent(self,e):
+            if self.update_active:e.ignore();return
             if self.s:e.ignore();self.end()
             else:self.hot.close();e.accept();QApplication.instance().quit()
     if os.name=="nt":

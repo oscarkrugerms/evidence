@@ -36,6 +36,7 @@ internal static class EvidenceLauncher {
             psi.StandardOutputEncoding = Encoding.UTF8;
             psi.StandardErrorEncoding = Encoding.UTF8;
             psi.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
+            psi.EnvironmentVariables["EVIDENCE_LAUNCHER_PID"] = Process.GetCurrentProcess().Id.ToString();
             foreach (string key in new string[] { "PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV" })
                 psi.EnvironmentVariables.Remove(key);
             using (var child = new Process()) {
