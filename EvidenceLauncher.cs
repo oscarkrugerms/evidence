@@ -8,7 +8,9 @@ using System.Windows.Forms;
 internal static class EvidenceLauncher {
     [STAThread]
     private static int Main(string[] args) {
-        bool smoke = args.Length == 1 && args[0] == "--smoke";
+        bool smoke = Array.IndexOf(args, "--smoke") >= 0;
+        bool verifier = Array.IndexOf(args, "--verificador") >= 0;
+        bool english = Array.IndexOf(args, "--english") >= 0;
         string root = AppDomain.CurrentDomain.BaseDirectory;
         string log = Path.Combine(root, "Evidence-inicializacao.log");
         var tail = new StringBuilder();
@@ -21,13 +23,13 @@ internal static class EvidenceLauncher {
             }
         };
         try {
-            if (args.Length != 0 && !smoke) throw new ArgumentException("Argumentos não reconhecidos.");
+            foreach (string arg in args) if (arg != "--smoke" && arg != "--verificador" && arg != "--english") throw new ArgumentException("Argumentos não reconhecidos.");
             string py = Path.Combine(root, "runtime", "python.exe");
             if (!File.Exists(py)) py = Path.Combine(root, ".venv", "Scripts", "python.exe");
             string script = Path.Combine(root, "evidence_gui.py");
             if (!File.Exists(py) || !File.Exists(script))
                 throw new FileNotFoundException("Instalação incompleta. Reinstale o Evidence pelo instalador oficial.");
-            var psi = new ProcessStartInfo(py, "-u \"" + script + "\"" + (smoke ? " --smoke" : ""));
+            var psi = new ProcessStartInfo(py, "-u \"" + script + "\"" + (smoke ? " --smoke" : "") + (verifier ? " --verificador" : "") + (english ? " --lang en" : ""));
             psi.WorkingDirectory = root;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;

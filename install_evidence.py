@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import Lock, hashfile, VERSION
 
-FILES=("editorial.py","tests/test_evidence_v260.py","Atualizar-Evidence.ps1","tests/test_evidence_v250.py","EvidenceLauncher.cs","launcher.py","tests/test_evidence_v241.py","rfc3161.py","tests/test_evidence_v240.py","blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
+FILES=("language.py","diagnostics.py","web_evidence.py","audit.py","verifier_gui.py","Verificador-Evidence.cmd","tests/test_evidence_v300.py","README.md","GUIA.md","METHODOLOGY.md","PRIVACY.md","editorial.py","tests/test_evidence_v260.py","Atualizar-Evidence.ps1","tests/test_evidence_v250.py","EvidenceLauncher.cs","launcher.py","tests/test_evidence_v241.py","rfc3161.py","tests/test_evidence_v240.py","blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
 GENERATED=("Evidence.exe","Evidence.ico")
 LEGACY=("evidence_core.py","native_capture.py","tests/test_evidence.py")
 
@@ -58,7 +58,7 @@ def main():
             launcher_stage=tempfile.TemporaryDirectory(prefix="Evidence-launcher-")
             launcher_source=Path(launcher_stage.name)
             run(py,src/"launcher.py",launcher_source)
-        backup=base/"backups"/("pre-v2-"+datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8])
+        backup=base/"backups"/("pre-v3-"+datetime.now().strftime("%Y%m%d-%H%M%S")+"-"+uuid.uuid4().hex[:8])
         backup.mkdir(parents=True)
         touched=tuple(dict.fromkeys(FILES+GENERATED+LEGACY))
         for n in touched:

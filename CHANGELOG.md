@@ -1,3 +1,13 @@
+# Evidence 3.0.0 — pacote integrado (em homologação)
+
+- Captura web remota opt-in FreeTSA, captura integral local Edge e importação HTML/WACZ; preservação de originais e verificação de assinaturas reconhecidas.
+- Metadados HTTP/TLS e redirecionamentos, eventos e inventário web integrado aos relatórios e ao verificador.
+- Marcos externos periódicos de cinco minutos e detecção de inconsistências de relógio; OCSP assinado adicional à CRL.
+- Verificador independente (PDF + ZIP + MP4), exportação HTML e diagnóstico das dependências.
+- Guia bilíngue, rótulos principais em inglês, metodologia, privacidade e site estático.
+- Mantidos todos os modos, MP4 obrigatório, emissão automática, dossiês anteriores e atualização integrada.
+- Pendentes: homologação de captura online FreeTSA e Edge real, Windows A1/A3, instalação limpa e conformidade LT/LTA (estudo documentado). FFmpeg/OpenSSL/Edge externos; a interface inglesa é parcial.
+
 Evidence 2.6.3 — MP4 obrigatório
 
 - Gravação contínua e sessão híbrida: MP4 automático ao encerrar normalmente.

@@ -1,5 +1,5 @@
 #ifndef AppVersion
-#define AppVersion "2.6.3"
+#define AppVersion "3.0.0"
 #endif
 [Setup]
 AppId=Evidence-oscarkrugerms
@@ -31,6 +31,7 @@ Name: desktopicon; Description: "Criar atalho na area de trabalho"; Flags: unche
 [Icons]
 Name: "{userprograms}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; AppUserModelID: "OscarKruger.Evidence"
 Name: "{userdesktop}\Evidence"; Filename: "{app}\Evidence.exe"; WorkingDir: "{app}"; Tasks: desktopicon; AppUserModelID: "OscarKruger.Evidence"
+Name: "{userprograms}\Evidence - Verificador"; Filename: "{app}\Evidence.exe"; Parameters: "--verificador"; WorkingDir: "{app}"
 [Code]
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var

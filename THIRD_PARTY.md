@@ -22,3 +22,8 @@ em https://ffmpeg.org/download.html. Consulte a licença de sua distribuição.
 
 OpenSSL CLI 3.x é usado externamente (não redistribuído pelo Evidence): https://www.openssl.org/ ou https://gitforwindows.org/.
 FreeTSA é serviço externo gratuito, não qualificado: https://www.freetsa.org/freetsa.html.
+
+- Cryptography: https://github.com/pyca/cryptography
+- Playwright Python e seu driver: https://github.com/microsoft/playwright-python e https://github.com/microsoft/playwright
+- Microsoft Edge não é redistribuído: usa o navegador já instalado no Windows.
+- SingleFile e Webrecorder são ferramentas externas opcionais; o Evidence importa seus arquivos sem executar o conteúdo. Links: https://github.com/gildas-lormeau/SingleFile e https://webrecorder.net/.

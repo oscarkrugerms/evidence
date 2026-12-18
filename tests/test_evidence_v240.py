@@ -61,7 +61,7 @@ ess_cert_id_alg=sha256
             with self.assertRaises(ValueError):tsa.verify_bytes(hashfile(p),{**parts,"raiz.pem":self.leaf})
             p.write_bytes(b"changed");self.assertNotEqual(tsa.verify(p)["estado"],tsa.READY)
     def test_immediate_and_complement(self):
-        with tempfile.TemporaryDirectory() as td,patch.multiple(tsa,**self.pins),patch("rfc3161.fetch",side_effect=self.fake):
+        with tempfile.TemporaryDirectory() as td,patch.multiple(tsa,**self.pins),patch("rfc3161.fetch",side_effect=self.fake),patch("rfc3161.consult_ocsp",return_value=({"estado":"indisponivel"},None)):
             s=Session.create(td,"prints","Teste","Fictício","",[0,0,100,100],organized=True)
             try:
                 s.event("encerramento");publish(s);organized.present(s.root)

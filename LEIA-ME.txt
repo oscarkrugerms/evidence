@@ -1,3 +1,12 @@
+Evidence 3.0.0 — consulte README.md, GUIA.md, METHODOLOGY.md e PRIVACY.md.
+Versão candidata em homologação no Windows. Não substitui originais, nem altera outros PDFTools.
+Atualize pelo aplicativo ou instalador publicado no GitHub após a compilação.
+Verificador independente: atalho próprio no menu Iniciar ou Evidence.exe --verificador.
+Captura web: URL pública somente após autorização; HTML/WACZ importados, não executados.
+FFmpeg/FFprobe, OpenSSL CLI e Edge são requisitos externos. Diagnóstico no aplicativo.
+Inglês parcial: rótulos principais; relatórios em português.
+
+HISTÓRICO:
 Evidence 2.6.3 — MP4 obrigatório
 
 - Gravação contínua e sessão híbrida: MP4 automático ao encerrar normalmente.

@@ -32,7 +32,10 @@ def main():
     run("-m","unittest","discover","-s","tests","-v")
     run("evidence_gui.py","--smoke")
     run("evidence_gui.py","--version")
+    run("evidence_gui.py","--verificador","--smoke")
+    run("evidence_gui.py","--smoke","--lang","en")
     subprocess.run([str(payload/"Evidence.exe"),"--smoke"],cwd=payload,env=env,check=True,timeout=60)
+    subprocess.run([str(payload/"Evidence.exe"),"--verificador","--smoke"],cwd=payload,env=env,check=True,timeout=60)
     with zipfile.ZipFile(build/"evidence-payload.zip","w",zipfile.ZIP_DEFLATED,compresslevel=3) as z:
         for f in sorted(payload.rglob("*")):
             if f.is_file() and "__pycache__" not in f.parts and f.suffix!=".pyc":z.write(f,f.relative_to(payload).as_posix())

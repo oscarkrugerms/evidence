@@ -87,7 +87,7 @@ def valid_package_name(name):
 def narrative(executive,events,warnings,html=False):
     """Evidence-based prose shared by PDF and its HTML consultation copy."""
     recovered=any(e["tipo"] in ("encerramento_recuperado","artefato_recuperado","diario_parcial") for e in events)
-    direct=any(e["tipo"] in ("captura","segmento_video") for e in events)
+    direct=any(e["tipo"] in ("captura","segmento_video","web_remota","web_importada") for e in events)
     if recovered:
         acquisition="A sessão de coleta foi recuperada após interrupção. Os registros disponíveis foram preservados, com identificação dos artefatos recuperados no diário de eventos."
     elif warnings:
@@ -95,7 +95,7 @@ def narrative(executive,events,warnings,html=False):
     elif direct:
         acquisition="As evidências apresentadas neste relatório foram adquiridas durante sessão de coleta realizada por meio do Evidence, com registro cronológico das operações executadas e preservação dos arquivos originais."
     else:
-        acquisition="A sessão foi encerrada e seus registros foram preservados. Não há capturas ou segmentos de vídeo registrados."
+        acquisition="A sessão foi encerrada e seus registros foram preservados. Não há capturas, segmentos de vídeo ou arquivos web registrados."
     acquisition+=" Os registros produzidos foram submetidos à identificação criptográfica individual mediante SHA-256 e organizados em cadeia sequencial de eventos, cuja integridade foi conferida em relação ao manifesto."
     sections=[("2. Aquisição e preservação",acquisition)]
     good,total=executive["tsa_ok"],executive["tsa_total"]

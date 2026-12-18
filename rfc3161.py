@@ -207,3 +207,41 @@ def equivalent_crl(actual,recorded):
             d["periodo_crl"]=d["periodo_crl"].replace("\r\n","\n")
         return d
     return normalized(actual)==normalized(recorded)
+
+OCSP_URL="http://www.freetsa.org:2560"
+def verify_ocsp(raw,root,leaf,at):
+    """Signed OCSP response for the pinned TSA. Freshness checked at recorded UTC."""
+    from cryptography.x509 import ocsp, load_pem_x509_certificate
+    pem_pin(root,ROOT_PIN);pem_pin(leaf,LEAF_PIN)
+    when=datetime.fromisoformat(at)
+    if when.tzinfo is None:raise ValueError("Consulta OCSP sem fuso")
+    if not 0<len(raw)<=262144:raise ValueError("OCSP excessivo")
+    response=ocsp.load_der_ocsp_response(raw)
+    if response.response_status!=ocsp.OCSPResponseStatus.SUCCESSFUL:raise ValueError("Resposta OCSP não bem-sucedida")
+    rows=list(response.responses);cert=load_pem_x509_certificate(leaf)
+    if len(rows)!=1 or rows[0].serial_number!=cert.serial_number:raise ValueError("Serial OCSP divergente")
+    row=rows[0];before=row.this_update_utc;after=row.next_update_utc;produced=response.produced_at_utc
+    if after is None or before>when or when>after or produced>when or (when-before).total_seconds()>86400*7:
+        raise ValueError("Resposta OCSP fora da janela de validade")
+    with tempfile.TemporaryDirectory() as td:
+        d=Path(td);(d/"root").write_bytes(root);(d/"leaf").write_bytes(leaf);(d/"raw").write_bytes(raw);(d/"empty").mkdir()
+        args=("ocsp","-respin",d/"raw","-issuer",d/"root","-"+row.hash_algorithm.name,"-cert",d/"leaf","-CAfile",d/"root","-CApath",d/"empty","-no-CAstore","-no_nonce","-attime",int(when.timestamp()))
+        # openssl prints the confirmation of response signature on stderr.
+        env={**os.environ,"LC_ALL":"C","LANG":"C"}
+        for k in ("OPENSSL_CONF","OPENSSL_MODULES","OPENSSL_ENGINES","SSL_CERT_FILE","SSL_CERT_DIR"):env.pop(k,None)
+        proc=subprocess.run([executable(),*map(str,args)],capture_output=True,timeout=15,env=env,creationflags=0x08000000 if os.name=="nt" else 0)
+        details=(proc.stdout+proc.stderr).decode("utf-8","replace")
+        if proc.returncode or "Response verify OK" not in details or re.search(r"Response Verify Failure|ERROR",details,re.I):raise ValueError("Assinatura OCSP não conferida")
+        state={ocsp.OCSPCertStatus.GOOD:"bom_na_consulta",ocsp.OCSPCertStatus.REVOKED:"revogado",ocsp.OCSPCertStatus.UNKNOWN:"desconhecido"}[row.certificate_status]
+        if not re.search(r":\s*"+{"bom_na_consulta":"good","revogado":"revoked","desconhecido":"unknown"}[state]+r"\s*$",details,re.M):raise ValueError("Estado OCSP não confirmado pelo OpenSSL")
+    return {"estado":state,"consulta_utc":at,"sha256_ocsp":hashlib.sha256(raw).hexdigest(),"this_update":before.isoformat(),"next_update":after.isoformat(),"produced_at":produced.isoformat(),"serial":format(cert.serial_number,"X")}
+
+def consult_ocsp(parts):
+    try:
+        root,leaf=parts["raiz.pem"],parts["tsa.pem"];pem_pin(root,ROOT_PIN);pem_pin(leaf,LEAF_PIN)
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td);(d/"root").write_bytes(root);(d/"leaf").write_bytes(leaf)
+            run("ocsp","-issuer",d/"root","-sha512","-cert",d/"leaf","-url",OCSP_URL,"-no_nonce","-timeout",6,"-respout",d/"raw","-CAfile",d/"root","-no-CApath","-no-CAstore")
+            raw=(d/"raw").read_bytes()
+        return verify_ocsp(raw,root,leaf,datetime.now(timezone.utc).isoformat()),raw
+    except Exception as e:return {"estado":"indisponivel","consulta_utc":datetime.now(timezone.utc).isoformat(),"detalhe":str(e)[:500]},None

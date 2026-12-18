@@ -252,6 +252,8 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     if "FreeTSA-CRL-consulta.json" in attachment_data:
         c=json.loads(attachment_data["FreeTSA-CRL-consulta.json"])
         story.extend([p("Consulta de revogação FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p("A CRL assinada é conferida na data registrada de consulta, não constitui prova retroativa nem comprovação de revogação atual em verificações futuras.")])
+    if "FreeTSA-OCSP-consulta.json" in attachment_data:
+        c=json.loads(attachment_data["FreeTSA-OCSP-consulta.json"]);story.extend([p("Consulta OCSP FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p("Estado do certificado TSA no período da resposta assinada; não é consulta de revogação atual.")])
     story.append(p("Os arquivos de captura incorporados são cópias byte a byte; o manifesto permite verificar também os originais externos. Vídeo permanece no dossiê."))
     appendix=io.BytesIO()
     def footer(c,doc):
@@ -328,13 +330,20 @@ def finalize(root,thumb,online=True,mode="imediato"):
         _,selected,_=model(events)
         allowed={e["seq"] for x in selected for e in (x["event"],x["context"]) if e is not None}
         mapping,omitted=editorial.embed_images(root,events,attachments,allowed=allowed)
+        import audit
+        web_mapping,web_external=audit.embed_web(root,events,attachments)
         crl=None
         if results[KEY].get("rfc3161",{}).get("estado")==tsa.READY:
             crl,raw=tsa.consult_crl(tsa.read_parts(commitpath))
             if crl["estado"]=="revogado_na_crl":raise ValueError("Certificado FreeTSA consta como revogado na CRL consultada.")
             if raw is not None:attachments["FreeTSA-CRL.crl"]=raw
             attachments["FreeTSA-CRL-consulta.json"]=(canonical(crl)+"\n").encode()
-        attachments["Emissao-contexto.json"]=(canonical({"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"capturas_incorporadas":mapping,"capturas_externas":omitted})+"\n").encode()
+            ocsp,raw_ocsp=tsa.consult_ocsp(tsa.read_parts(commitpath))
+            if ocsp["estado"]=="revogado":raise ValueError("Certificado FreeTSA revogado na resposta OCSP conferida.")
+            if raw_ocsp is not None:attachments["FreeTSA-OCSP.der"]=raw_ocsp
+            attachments["FreeTSA-OCSP-consulta.json"]=(canonical(ocsp)+"\n").encode()
+
+        attachments["Emissao-contexto.json"]=(canonical({"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"capturas_incorporadas":mapping,"capturas_externas":omitted,"web_incorporados":web_mapping,"web_externos":web_external})+"\n").encode()
         sig=assinatura.sign(attachments[commitpath.name],thumb)
         cert=assinatura.check(attachments[commitpath.name],sig)
         if not cert.get("assinatura_criptografica"):raise ValueError("Assinatura do compromisso não conferida")
@@ -437,6 +446,9 @@ def verify_embedded(pdf,online=False,archive=None):
     if not signed.get("assinatura_criptografica") or signed.get("thumbprint")!=s.get("thumbprint"):raise ValueError("Certificado do compromisso divergente")
     out={"assinatura":s,"assinatura_compromisso":signed,"manifesto_e_cadeia_incorporados":"conferidos", "arquivos_originais":"exigem cópias externas para conferência"}
     context=json.loads(one("Emissao-contexto.json")) if "Emissao-contexto.json" in at else {}
+    import audit
+    if "web_incorporados" in context or any(e["tipo"] in audit.WEB_KINDS for e in ev):
+        out["web"]=audit.verify_web(ev,manifest,context,at,one)
     count=editorial.verify_images(at,manifest,context,one)
     out["capturas_originais_incorporadas_conferidas"]=count
     if "capturas_incorporadas" in context:
@@ -468,6 +480,15 @@ def verify_embedded(pdf,online=False,archive=None):
             out["freetsa_crl"]=actual
         elif c.get("estado")!="indisponivel":raise ValueError("CRL referenciada ausente")
         else:out["freetsa_crl"]=c
+    if "FreeTSA-OCSP-consulta.json" in at:
+        c=json.loads(one("FreeTSA-OCSP-consulta.json"))
+        if "FreeTSA-OCSP.der" in at:
+            prefix=KEY.replace("/","__")+".rfc3161__"
+            actual=tsa.verify_ocsp(one("FreeTSA-OCSP.der"),one(prefix+"raiz.pem"),one(prefix+"tsa.pem"),c["consulta_utc"])
+            if actual!=c or actual["estado"]=="revogado":raise ValueError("Consulta OCSP divergente ou revogada")
+            out["freetsa_ocsp"]=actual
+        elif c.get("estado")!="indisponivel":raise ValueError("Comprovante OCSP ausente")
+        else:out["freetsa_ocsp"]=c
     if "Pacote-evidencias.json" in at:
         package=json.loads(one("Pacote-evidencias.json"))
         if not editorial.valid_package_name(package.get("arquivo")) or not re.fullmatch("[0-9a-f]{64}",package.get("sha256","")) or not isinstance(package.get("bytes"),int) or package["bytes"]<=0:raise ValueError("Referência ZIP inválida")

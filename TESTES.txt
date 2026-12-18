@@ -1,3 +1,16 @@
+Evidence 3.0.0 — testes locais Linux / Python 3.12
+86 testes executados; 84 aprovados, 2 ignorados (OTS não disponível e PowerShell Windows).
+Testes reais: CMS/RFC3161, OCSP assinado e adulterado, remux FFmpeg com arquivos sintéticos.
+Fixtures locais: HTTP/web remota, preservação de HTML/WACZ e PNG integral, relatório PDF,
+hashes e verificação de anexos, desvio temporal, MP4 vinculado e falhas de rede.
+Compatibilidade verificada localmente com um dossiê real 2.6 anterior (PDF+ZIP), sem publicação de dados.
+Limitações: PySide6 e Playwright não estão instalados no ambiente Linux de desenvolvimento;
+smoke de interface/instalador está previsto no GitHub Actions Windows.
+Não foram contatados FreeTSA screenshot e Edge externo nesta homologação.
+Teste de A1/A3 real, captura Windows, revogação OCSP do provedor efetivo e publicação
+do site ainda exigem homologação. Não é uma auditoria externa.
+
+HISTÓRICO:
 Evidence 2.6.3 — Linux, Python 3.12
 77 testes: 75 passaram, 2 ignorados (OTS e PowerShell Windows). FFmpeg real: consolidação obrigatória de segmentos, originais preservados, MP4 legível e verificado. Testes dos três modos e falha explícita. Captura Windows e assinatura A1/A3 exigem homologação prática.
 

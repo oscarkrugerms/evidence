@@ -57,7 +57,7 @@ class Anchors:
         record(path,{"schema":1,"sessao":self.root.name,"tipo":kind,"seq":len(s.events),"hash_evento":s.prev,"horario_local":now(),"nonce":uuid.uuid4().hex})
         self.futures.append(self.pool.submit(run_mark,path,self.network,self.clock and kind in ("inicio","fim"),self.dual))
     def tick(self,s):
-        if time.monotonic()-self.last>=60:self.mark(s,"intermediario")
+        if time.monotonic()-self.last>=300:self.mark(s,"intermediario")
     def mark_capture(self,s):
         # Limit burst submissions; intervening captures remain in the chain.
         if time.monotonic()-self.last_capture>=30:

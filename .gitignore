@@ -63,3 +63,9 @@ Relatorio*.html
 *.tsq
 *.tsr
 *.rfc3161/
+
+Web/
+*.wacz
+*.warc
+*.warc.gz
+Verificacao-*.html

@@ -1,6 +1,6 @@
 """Pure model for the editorial report; the evidence journal stays unchanged."""
 from datetime import datetime
-MODES={"prints":"Capturas de tela","video":"Gravação de vídeo","hibrido":"Sessão híbrida"}
+MODES={"prints":"Capturas de tela","video":"Gravação de vídeo","hibrido":"Sessão híbrida","web":"Captura de páginas web"}
 def br(value):
     try:
         d=datetime.fromisoformat(value)
