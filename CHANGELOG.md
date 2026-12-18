@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## 2.4.0 — 18/12/2026
+
+- Dupla ancoragem FreeTSA RFC 3161 + OpenTimestamps, com validação OpenSSL, nonce, hash e certificados fixados.
+- Emissão imediata assinada, sem aguardar bloco; complementação Bitcoin com seis confirmações e referências às emissões anteriores.
+- Comprovantes RFC 3161 anexados ao PDF e verificáveis localmente; provas do próprio PDF continuam destacadas na auditoria.
+- Preservação de dossiês, backup, registro de falhas e testes com autoridade de teste criptográfica real.
+- OpenSSL 3.x externo (Git for Windows); FreeTSA não qualificado, revogação não consultada, sem SLA.
+
 ## 2.3.0 — 18/12/2026
 
 - Nome público Evidence.

@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from core import Lock, hashfile, VERSION
 
-FILES=("blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
+FILES=("rfc3161.py","tests/test_evidence_v240.py","blockchain.py","finalizacao.py","tests/test_evidence_v220.py","core.py","ots_windows.py","organized.py","assinatura.py","Assinar.ps1","temporal.py","recording.py","reports.py","presentation.py","evidence_gui.py","install_evidence.py","requirements.txt","Verificar.ps1","Abrir-Evidence.cmd","LEIA-ME.txt","tests/test_evidence_v2.py","tests/test_evidence_v201.py","tests/test_evidence_v210.py","tests/test_evidence_v211.py","tests/test_evidence_v212.py","updates.py","tests/test_evidence_v230.py","Remove-Evidence.ps1","LICENSE","THIRD_PARTY.md")
 LEGACY=("evidence_core.py","native_capture.py","tests/test_evidence.py")
 
 def run(*args,**kw):

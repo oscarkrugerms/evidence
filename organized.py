@@ -55,7 +55,7 @@ def present(root,seal=None):
         if m["manifesto_sha256"]!=hashfile(root/"SHA256SUMS.txt") or m["arquivos_suplementares"]["Relatorio-assinado.pdf"]!=hashfile(selected):
             raise ValueError("PDF assinado não corresponde ao manifesto.")
         result.append(put(folder/"Relatorio-assinado.pdf",source=selected))
-    elif not any(folder.glob("Relatorio-assinado*.pdf")) and not any(folder.glob("Relatorio-definitivo-assinado*.pdf")):
+    elif not any(folder.glob("Relatorio-assinado*.pdf")) and not any(folder.glob("Relatorio-definitivo-assinado*.pdf")) and not any(folder.glob("Relatorio-imediato-assinado*.pdf")):
         result.append(put(folder/"Relatorio.pdf",source=root/"Relatorio.pdf"))
     result.append(put(folder/"Relatorio.html",data=html_copy(root)))
     video=root/"Video"/"Gravacao-consolidada.mp4"
@@ -80,7 +80,7 @@ def verify_presentation(path):
         if f.name=="Auditoria":continue
         if f.is_symlink() or not f.is_file():raise ValueError("Entrada de apresentação inesperada: "+f.name)
         stem=re.sub(r" \(\d+\)$","",f.stem)
-        if stem=="Relatorio-definitivo-assinado" and f.suffix==".pdf":
+        if stem in ("Relatorio-definitivo-assinado","Relatorio-imediato-assinado") and f.suffix==".pdf":
             valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-definitivo-assinado.pdf"))
         elif stem=="Relatorio-assinado" and f.suffix==".pdf":valid=hashfile(f) in signed_hashes
         elif stem=="Relatorio" and f.suffix==".pdf":valid=hashfile(f)==hashfile(root/"Relatorio.pdf")
@@ -89,7 +89,7 @@ def verify_presentation(path):
         else:raise ValueError("Arquivo de apresentação não reconhecido: "+f.name)
         if not valid:raise ValueError("Cópia de apresentação divergente: "+f.name)
         checks.append(f.name)
-    if not any(re.fullmatch(r"Relatorio(?:-definitivo-assinado|-assinado)?(?: \(\d+\))?\.pdf",n) for n in checks):raise ValueError("Cópia PDF principal ausente.")
+    if not any(re.fullmatch(r"Relatorio(?:-definitivo-assinado|-imediato-assinado|-assinado)?(?: \(\d+\))?\.pdf",n) for n in checks):raise ValueError("Cópia PDF principal ausente.")
     if not any(re.fullmatch(r"Relatorio(?: \(\d+\))?\.html",n) for n in checks):raise ValueError("Cópia HTML principal ausente.")
     if (root/"Video"/"Gravacao-consolidada.mp4").is_file() and not any(re.fullmatch(r"Gravacao(?: \(\d+\))?\.mp4",n) for n in checks):raise ValueError("Cópia MP4 principal ausente.")
     return base+"\nCópias de apresentação conferidas: "+(", ".join(checks) or "nenhuma")+".\nAssinatura e OTS exigem verificação específica do selo."

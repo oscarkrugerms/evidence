@@ -1,0 +1,170 @@
+"""FreeTSA RFC 3161 receipts. Only SHA-256 imprint + nonce leave the device.
+OpenSSL performs CMS, ESS, timestamp purpose, chain, digest and nonce checks.
+No OS trust-store changes; trust is restricted to the published FreeTSA pins.
+"""
+import hashlib, os, re, shutil, ssl, subprocess, tempfile, threading, time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen, build_opener, HTTPRedirectHandler
+from core import VERSION, hashfile, now
+
+URL = "https://freetsa.org/tsr"
+ROOT_URL = "https://freetsa.org/files/cacert.pem"
+LEAF_URL = "https://freetsa.org/files/tsa.crt"
+# DER fingerprints from https://www.freetsa.org/freetsa.html (2026-12-16).
+ROOT_PIN = "a6379e7cecc05faa3cbf076013d745e327bbbaa38c0b9af22469d4701d18aabc"
+LEAF_PIN = "32e841a95cc1164101ffde41298ef2fc75c1c4372ef095e88a6bbd47dfb191fc"
+READY = "verificado_rfc3161"
+FILES = ("requisicao.tsq", "resposta.tsr", "raiz.pem", "tsa.pem")
+_limit = threading.Lock()
+_last = 0.0
+
+def executable():
+    # The Windows standalone installer uses an existing Git for Windows or
+    # OpenSSL installation. Prefer fixed locations over a document's directory.
+    candidates = []
+    if os.name == "nt":
+        for env in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
+            base = os.environ.get(env)
+            if base:
+                for rel in ("Git/mingw64/bin/openssl.exe", "Programs/Git/mingw64/bin/openssl.exe", "OpenSSL-Win64/bin/openssl.exe"):
+                    candidates.append(Path(base)/rel)
+    found = shutil.which("openssl")
+    if found: candidates.append(Path(found))
+    for candidate in candidates:
+        if candidate.is_absolute() and candidate.is_file():
+            return str(candidate.resolve())
+    raise RuntimeError("OpenSSL CLI não localizado. Instale Git for Windows ou OpenSSL 3.x gratuito.")
+
+def run(*args):
+    env = {**os.environ, "LC_ALL": "C", "LANG": "C"}
+    # Do not use application/user-supplied OpenSSL configuration or providers.
+    for k in ("OPENSSL_CONF", "OPENSSL_MODULES", "OPENSSL_ENGINES", "SSL_CERT_FILE", "SSL_CERT_DIR"):
+        env.pop(k, None)
+    r = subprocess.run([executable(), *map(str,args)], capture_output=True, timeout=15, env=env,
+                       creationflags=0x08000000 if os.name=="nt" else 0)
+    if r.returncode: raise ValueError((r.stderr+r.stdout).decode("utf-8","replace")[-1500:])
+    return r.stdout
+
+def pem_pin(data, expected):
+    if not re.fullmatch(rb"\s*-----BEGIN CERTIFICATE-----\s+[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\s*",data):
+        raise ValueError("Certificado PEM inválido ou múltiplo")
+    der = ssl.PEM_cert_to_DER_cert(data.decode("ascii").strip())
+    h = hashlib.sha256(der).hexdigest()
+    if h != expected: raise ValueError("Certificado divergente da impressão digital fixada")
+    return h
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        raise ValueError("Redirecionamento inesperado FreeTSA")
+
+def fetch(url, data=None):
+    global _last
+    headers = {"User-Agent":"Evidence/"+VERSION}
+    if data is not None: headers.update({"Content-Type":"application/timestamp-query","Accept":"application/timestamp-reply"})
+    req = Request(url,data=data,headers=headers)
+    # Public policy: at most one timestamp request per second/IP.
+    with _limit:
+        if data is not None:
+            time.sleep(max(0,1.1-(time.monotonic()-_last)))
+            _last=time.monotonic()
+        with build_opener(NoRedirect()).open(req,timeout=8) as r:
+            if r.geturl()!=url: raise ValueError("URL inesperada")
+            b=r.read(262145)
+    if not b or len(b)>262144: raise ValueError("Resposta FreeTSA vazia ou excessiva")
+    return b
+
+def receipt(path): return Path(path).with_name(Path(path).name+".rfc3161")
+
+def verify_bytes(data_hash, parts):
+    """Offline validation against pinned roots, at the signed genTime.
+    Revocation/long-term qualified trust is deliberately not asserted.
+    """
+    if not re.fullmatch("[0-9a-f]{64}",data_hash): raise ValueError("Hash inválido")
+    if set(parts)!=set(FILES) or any(not 0<len(b)<=262144 for b in parts.values()):
+        raise ValueError("Comprovante incompleto ou excessivo")
+    pem_pin(parts["raiz.pem"],ROOT_PIN);pem_pin(parts["tsa.pem"],LEAF_PIN)
+    with tempfile.TemporaryDirectory() as td:
+        d=Path(td);empty=d/"empty";empty.mkdir()
+        for name,b in parts.items(): (d/name).write_bytes(b)
+        q=d/FILES[0];r=d/FILES[1];root=d/FILES[2];leaf=d/FILES[3]
+        query=run("ts","-query","-in",q,"-text").decode("ascii","replace")
+        if not re.search(r"(?im)^Hash Algorithm:\s*sha256\s*$",query) or not re.search(r"(?im)^Nonce:\s*0x[0-9a-f]+\s*$",query):
+            raise ValueError("Solicitação sem SHA-256 ou nonce")
+        reply=run("ts","-reply","-in",r,"-text").decode("ascii","replace")
+        match=re.search(r"(?m)^Time stamp:\s*([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d\d:\d\d:\d\d)(\.\d+)?\s+(\d{4})\s+GMT\s*$",reply)
+        if not match: raise ValueError("genTime não interpretado")
+        month,day,clock,frac,year=match.groups()
+        dt=datetime.strptime(f"{month} {day} {clock} {year}","%b %d %H:%M:%S %Y").replace(tzinfo=timezone.utc)
+        if frac:dt=dt.replace(microsecond=int(frac[1:7].ljust(6,"0")))
+        # A dedicated empty CApath prevents any fallback to other local roots.
+        base=("ts","-verify","-in",r,"-CAfile",root,"-CApath",empty,"-untrusted",leaf,"-attime",int(dt.timestamp()),"-auth_level","2")
+        run(*base,"-queryfile",q)
+        run(*base,"-digest",data_hash)
+        # Pin the actual CMS signer, not just the separately archived leaf.
+        token=d/"token.der";signer=d/"signer.pem"
+        run("ts","-reply","-in",r,"-token_out","-out",token)
+        run("cms","-verify","-binary","-inform","DER","-in",token,"-noverify","-signer",signer,"-out",os.devnull)
+        pem_pin(signer.read_bytes(),LEAF_PIN)
+    def field(key):
+        m=re.search(r"(?m)^"+re.escape(key)+r":\s*(.+)$",reply)
+        return m[1].strip() if m else ""
+    return {"estado":READY,"sha256":data_hash,"gen_time_utc":dt.isoformat(),"serial":field("Serial number"),
+            "politica":field("Policy OID"),"precisao_declarada":field("Accuracy"),"nonce":field("Nonce"),
+            "raiz_sha256":ROOT_PIN,"tsa_sha256":LEAF_PIN,"revogacao":"nao_consultada",
+            "provedor":"FreeTSA","comprovantes":{k:hashlib.sha256(b).hexdigest() for k,b in parts.items()}}
+
+def read_parts(path):
+    folder=receipt(path)
+    if not folder.is_dir() or folder.is_symlink(): raise ValueError("Comprovante ausente")
+    result={}
+    for name in FILES:
+        p=folder/name
+        if p.is_symlink() or not p.is_file() or p.stat().st_size>262144:raise ValueError("Comprovante inválido: "+name)
+        result[name]=p.read_bytes()
+    return result
+
+def verify(path):
+    h=hashfile(path)
+    try:
+        return verify_bytes(h,read_parts(path))
+    except Exception as e:
+        return {"estado":"invalido_ou_indisponivel" if receipt(path).exists() else "sem_comprovante","sha256":h,"detalhe":str(e)}
+
+def stamp(path):
+    path=Path(path);dest=receipt(path)
+    if dest.exists():return verify(path)
+    h=hashfile(path)
+    try:
+        q=run("ts","-query","-sha256","-digest",h,"-cert")
+        parts={FILES[0]:q,FILES[2]:fetch(ROOT_URL),FILES[3]:fetch(LEAF_URL)}
+        pem_pin(parts[FILES[2]],ROOT_PIN);pem_pin(parts[FILES[3]],LEAF_PIN)
+        parts[FILES[1]]=fetch(URL,q)
+        result=verify_bytes(h,parts)
+        if hashfile(path)!=h:raise ValueError("Arquivo alterado durante a consulta")
+        with tempfile.TemporaryDirectory(dir=path.parent,prefix=".rfc3161-") as td:
+            tmp=Path(td)/"receipt";tmp.mkdir()
+            for n,b in parts.items():
+                with (tmp/n).open("xb") as f:f.write(b);f.flush();os.fsync(f.fileno())
+            if dest.exists():raise FileExistsError("Comprovante já existente")
+            tmp.rename(dest)
+        return result
+    except Exception as e:
+        return {"estado":"erro","sha256":h,"detalhe":str(e),"consultado":now()}
+
+if __name__=="__main__":
+    import argparse, json
+    p=argparse.ArgumentParser(description="FreeTSA: teste fictício ou verificação local")
+    p.add_argument("--teste-online",action="store_true",help="Envia somente o hash de dados fictícios")
+    p.add_argument("--verificar",type=Path)
+    a=p.parse_args()
+    if a.verificar:
+        result=verify(a.verificar)
+    elif a.teste_online:
+        with tempfile.TemporaryDirectory() as td:
+            test=Path(td)/"teste.txt";test.write_bytes(os.urandom(32))
+            result=stamp(test)
+    else:
+        print(run("version").decode().strip());raise SystemExit(0)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+    raise SystemExit(0 if result["estado"]==READY else 1)

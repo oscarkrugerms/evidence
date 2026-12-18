@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, time, uuid, zipfile, platform
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 ZERO = "0"*64
 LIMIT = "O registro documenta o conteúdo exibido durante a sessão. Integridade dos arquivos, identificação do signatário e referência temporal são verificações distintas; não autenticam, por si, a origem remota ou a veracidade do conteúdo exibido."
 def now():
@@ -80,7 +80,7 @@ class Session:
         s=cls(root)
         try:
             s.event("inicio",modo=mode,caso=case,operador=operator,finalidade=description,
-                    ambiente={"sistema":platform.platform(),"versao_evidence":VERSION,"display":display,"codigo_sha256":{n:hashfile(Path(__file__).with_name(n)) for n in ("core.py","evidence_gui.py","recording.py","temporal.py","blockchain.py","finalizacao.py","reports.py")}})
+                    ambiente={"sistema":platform.platform(),"versao_evidence":VERSION,"display":display,"codigo_sha256":{n:hashfile(Path(__file__).with_name(n)) for n in ("core.py","evidence_gui.py","recording.py","temporal.py","blockchain.py","finalizacao.py","rfc3161.py","reports.py")}})
             return s
         except BaseException: s.close(); raise
     def event(self,kind,**fields):

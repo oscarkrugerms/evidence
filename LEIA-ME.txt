@@ -1,3 +1,44 @@
+Evidence 2.4.0 — atualização
+============================
+Esta seção prevalece sobre as notas históricas abaixo.
+Windows 11 x64; mantenha Git for Windows (OpenSSL 3.x) instalado para o
+FreeTSA. Se necessário, FFmpeg/FFprobe continuam externos para vídeo.
+Feche Evidence, extraia o código em pasta temporária e execute
+python install_evidence.py. O instalador preserva dossiês e preferências
+e faz backup técnico. A versão 2.4.0 pode atualizar diretamente a 2.2.1/2.3.0.
+
+FLUXO
+- Habilite Ancoragem dupla: FreeTSA + OpenTimestamps. As solicitações de
+  início, marcos intermediários e fim são registradas; envio e recebimento
+  podem ocorrer depois do marco local. Somente hashes/nonce saem do PC.
+- Central de sessões > Emitir agora (FreeTSA): a aplicação valida a
+  solicitação e resposta RFC 3161, SHA-256, nonce, assinatura CMS, certificado
+  TSA e cadeia fixada. Não exige confirmação Bitcoin. Se o comprovante não
+  estiver válido, não emite como FreeTSA conferido.
+- Escolha o certificado Windows. Relatorio-imediato-assinado.pdf é publicado;
+  os comprovantes do próprio PDF ficam na auditoria, solicitados depois da
+  publicação sem esperar confirmação blockchain.
+- Atualizar > Complementar Bitcoin: exige compromisso com seis confirmações
+  e concordância de duas fontes. Emite Relatorio-definitivo-assinado.pdf;
+  conserva a emissão anterior e inclui seus hashes e provas disponíveis.
+- Sessões antigas: um novo carimbo FreeTSA indica o momento atual da
+  certificação do compromisso, nunca a data original da captura.
+- Comprovantes são guardados em <arquivo>.rfc3161 (TSQ, TSR, raiz e TSA PEM),
+  anexados ao PDF quando conferidos. Não altere os originais.
+- Verificação: python finalizacao.py verificar-pdf "relatorio.pdf" --online
+  (sem --online, RFC 3161 é verificado localmente; Bitcoin não é consultado).
+- Diagnóstico: python rfc3161.py; teste real com dados fictícios:
+  python rfc3161.py --teste-online
+- FreeTSA gratuito, não qualificado, sem SLA, revogação não consultada;
+  não equivale ao carimbo ICP-Brasil. Os certificados DER têm pins fixos
+  com origem na publicação oficial do provedor; rotação exige atualização.
+  A assinatura A1/A3 depende da configuração e disponibilidade do certificado.
+  As referências temporais não autenticam o conteúdo remoto.
+  Fontes: https://www.freetsa.org/freetsa.html
+  https://www.rfc-editor.org/rfc/rfc3161
+  https://docs.openssl.org/3.5/man1/openssl-ts/
+
+NOTAS HISTÓRICAS (2.3.0 E ANTERIORES)
 Evidence 2.3.0
 ======================
 ATUALIZAÇÃO 2.3.0 — LEIA PRIMEIRO

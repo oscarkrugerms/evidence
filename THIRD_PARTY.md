@@ -19,3 +19,6 @@ a compilação.
 
 FFmpeg/FFprobe não são distribuídos no instalador: obtenha-os separadamente
 em https://ffmpeg.org/download.html. Consulte a licença de sua distribuição.
+
+OpenSSL CLI 3.x é usado externamente (não redistribuído pelo Evidence): https://www.openssl.org/ ou https://gitforwindows.org/.
+FreeTSA é serviço externo gratuito, não qualificado: https://www.freetsa.org/freetsa.html.

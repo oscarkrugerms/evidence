@@ -37,22 +37,25 @@ def write_new(path,data):
     with path.open("xb") as f:f.write(data);f.flush();os.fsync(f.fileno())
 def record(path,obj):write_new(path,(canonical(obj)+"\n").encode())
 def supplement(root):return Path(root).with_name(Path(root).name+"-Integridade")
-def run_mark(path,network,clock):
+def run_mark(path,network,clock,dual=False):
     state={"operacao":"marco","arquivo":path.name,"hora_consulta":now(),"ntp":ntp_all() if clock else []}
+    if network and dual:
+        import rfc3161
+        state["rfc3161"]=rfc3161.stamp(path)
     if network:state["ots"]=ots("stamp",path)
     else:state["ots"]={"estado":"desativado"}
     record(path.with_suffix(".resultado.json"),state)
 class Anchors:
-    def __init__(self,root,network,clock):
+    def __init__(self,root,network,clock,dual=False):
         self.root=Path(root);self.dir=supplement(root);self.dir.mkdir(exist_ok=False)
         self.marks=self.dir/"Marcos";self.marks.mkdir()
-        self.network=network;self.clock=clock;self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=2);self.last=0;self.futures=[];self.last_capture=0
+        self.network=network;self.clock=clock;self.dual=dual;self.pool=concurrent.futures.ThreadPoolExecutor(max_workers=2);self.last=0;self.futures=[];self.last_capture=0
     def mark(self,s,kind):
         self.last=time.monotonic()
         name=f"{len(s.events):08d}-{kind}-{uuid.uuid4().hex[:8]}.json"
         path=self.marks/name
         record(path,{"schema":1,"sessao":self.root.name,"tipo":kind,"seq":len(s.events),"hash_evento":s.prev,"horario_local":now(),"nonce":uuid.uuid4().hex})
-        self.futures.append(self.pool.submit(run_mark,path,self.network,self.clock and kind in ("inicio","fim")))
+        self.futures.append(self.pool.submit(run_mark,path,self.network,self.clock and kind in ("inicio","fim"),self.dual))
     def tick(self,s):
         if time.monotonic()-self.last>=60:self.mark(s,"intermediario")
     def mark_capture(self,s):

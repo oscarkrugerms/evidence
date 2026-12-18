@@ -26,7 +26,7 @@ def description(e,labels):
     return " · ".join(str(d[k]) for k in ("arquivo","motivo","observacao","duracao_s","legivel_ffprobe") if k in d)
 def temporal_fields(root,events):
     marks=root.with_name(root.name+"-Integridade")/"Marcos"
-    rows=[];receipts=0;attempts=0
+    rows=[];receipts=0;attempts=0;tsa_ok=0;tsa_attempts=0
     for path in sorted(marks.glob("*.resultado.json")):
         try:
             data=json.loads(path.read_bytes())
@@ -39,6 +39,9 @@ def temporal_fields(root,events):
                     offset=statistics.median(offsets)
                     value+=f"; diferença mediana (externo − computador): {offset/1000:+.3f} s"
                 rows.append(("Referência NTP — "+kind,value))
+            if "rfc3161" in data:
+                tsa_attempts+=1
+                if data["rfc3161"].get("estado")=="verificado_rfc3161":tsa_ok+=1
             if data.get("ots",{}).get("estado")!="desativado":
                 attempts+=1
                 target=path.with_name(path.name.replace(".resultado.json",".json.ots"))
@@ -46,6 +49,7 @@ def temporal_fields(root,events):
         except (ValueError,OSError,KeyError,TypeError):
             rows.append(("Referência temporal","Registro auxiliar indisponível ou inválido."))
     if not rows:rows.append(("Referência de horário","Sem respostas externas registradas nesta coleta."))
+    if tsa_attempts:rows.append(("FreeTSA durante a coleta",f"{tsa_ok}/{tsa_attempts} comprovante(s) conferidos na consulta; verificação independente na emissão."))
     if attempts:rows.append(("OpenTimestamps durante a coleta",f"{receipts}/{attempts} comprovante(s) recebido(s); confirmação blockchain independente não verificada."))
     else:rows.append(("OpenTimestamps durante a coleta","Sem solicitações registradas."))
     plan=next((e["dados"] for e in reversed(events) if e["tipo"]=="selagem_planejada"),{})

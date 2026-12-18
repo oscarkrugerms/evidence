@@ -1,0 +1,92 @@
+import hashlib, json, shutil, ssl, subprocess, tempfile, unittest
+from pathlib import Path
+from unittest.mock import patch
+from core import Session, hashfile
+from reports import publish
+import rfc3161 as tsa
+import finalizacao as f
+import organized
+
+@unittest.skipUnless(shutil.which("openssl"),"OpenSSL CLI ausente")
+class Timestamp(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp=tempfile.TemporaryDirectory();cls.d=Path(cls.tmp.name)
+        def call(*args):
+            return subprocess.run(["openssl",*map(str,args)],cwd=cls.d,check=True,capture_output=True).stdout
+        cls.call=staticmethod(call)
+        call("req","-x509","-newkey","rsa:2048","-nodes","-keyout","root.key","-out","root.pem","-subj","/CN=Test Root","-days","2","-addext","basicConstraints=critical,CA:TRUE","-addext","keyUsage=critical,keyCertSign,cRLSign")
+        call("req","-new","-newkey","ec","-pkeyopt","ec_paramgen_curve:secp384r1","-nodes","-subj","/CN=Test TSA","-keyout","tsa.key","-out","tsa.csr")
+        (cls.d/"ext").write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=critical,timeStamping\n")
+        call("x509","-req","-in","tsa.csr","-CA","root.pem","-CAkey","root.key","-CAcreateserial","-out","tsa.pem","-days","2","-extfile","ext")
+        (cls.d/"serial").write_text("01\n")
+        (cls.d/"tsa.cnf").write_text("""[tsa]
+default_tsa=server
+[server]
+serial=serial
+signer_cert=tsa.pem
+certs=root.pem
+signer_key=tsa.key
+signer_digest=sha512
+default_policy=1.2.3.4.1
+digests=sha256
+accuracy=millisecs:500
+clock_precision_digits=3
+ordering=no
+tsa_name=yes
+ess_cert_id_chain=no
+ess_cert_id_alg=sha256
+""")
+        cls.root=(cls.d/"root.pem").read_bytes();cls.leaf=(cls.d/"tsa.pem").read_bytes()
+        cls.pins={k:hashlib.sha256(ssl.PEM_cert_to_DER_cert(v.decode())).hexdigest() for k,v in (("ROOT_PIN",cls.root),("LEAF_PIN",cls.leaf))}
+    @classmethod
+    def tearDownClass(cls):cls.tmp.cleanup()
+    def reply(self,q):
+        (self.d/"q.tsq").write_bytes(q)
+        return self.call("ts","-reply","-config","tsa.cnf","-queryfile","q.tsq")
+    def fake(self,url,data=None):
+        if url==tsa.ROOT_URL:return self.root
+        if url==tsa.LEAF_URL:return self.leaf
+        if url==tsa.URL:return self.reply(data)
+        raise AssertionError(url)
+    def test_real_token_nonce_digest_and_tamper(self):
+        with tempfile.TemporaryDirectory() as td,patch.multiple(tsa,**self.pins),patch("rfc3161.fetch",side_effect=self.fake):
+            p=Path(td)/"data";p.write_bytes(b"fictitious evidence")
+            r=tsa.stamp(p);self.assertEqual(r["estado"],tsa.READY,r);self.assertEqual(tsa.verify(p),r)
+            parts=tsa.read_parts(p)
+            other=tsa.run("ts","-query","-sha256","-digest",hashfile(p),"-cert")
+            with self.assertRaises(ValueError):tsa.verify_bytes(hashfile(p),{**parts,"requisicao.tsq":other})
+            with self.assertRaises(ValueError):tsa.verify_bytes("0"*64,parts)
+            with self.assertRaises(ValueError):tsa.verify_bytes(hashfile(p),{**parts,"resposta.tsr":parts["resposta.tsr"][:-1]})
+            with self.assertRaises(ValueError):tsa.verify_bytes(hashfile(p),{**parts,"raiz.pem":self.leaf})
+            p.write_bytes(b"changed");self.assertNotEqual(tsa.verify(p)["estado"],tsa.READY)
+    def test_immediate_and_complement(self):
+        with tempfile.TemporaryDirectory() as td,patch.multiple(tsa,**self.pins),patch("rfc3161.fetch",side_effect=self.fake):
+            s=Session.create(td,"prints","Teste","Fictício","",[0,0,100,100],organized=True)
+            try:
+                s.event("encerramento");publish(s);organized.present(s.root)
+                p=f.prepare(s.root,False)
+                original=hashfile(p)
+                # Real CMS for both signatures (not Windows A1/A3).
+                def sign(data,*_):
+                    return subprocess.run(["openssl","cms","-sign","-binary","-cades","-md","sha256","-signer",str(self.d/"tsa.pem"),"-inkey",str(self.d/"tsa.key"),"-outform","DER"],input=data,check=True,capture_output=True).stdout
+                def check(data,sig):
+                    (self.d/"payload").write_bytes(data);(self.d/"sig").write_bytes(sig)
+                    self.call("cms","-verify","-binary","-inform","DER","-in","sig","-content","payload","-noverify")
+                    return {"assinatura_criptografica":True,"thumbprint":"test","subject":"Fictício","cadeia_windows":False}
+                with patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check),patch("finalizacao.ots",return_value={"estado":"nao_confirmado"}),patch("finalizacao.refresh",side_effect=AssertionError("immediate must not wait for Bitcoin")):
+                    pdf=f.finalize(s.root,"test",mode="imediato")
+                    self.assertEqual(f.verify_final(s.root,pdf)["rfc3161_coleta"]["estado"],tsa.READY)
+                    self.assertIn("OK",organized.verify_presentation(organized.outer(s.root)))
+                    before=hashfile(pdf)
+                # Synthetic Bitcoin status; real timestamp and CMS are retained.
+                results=f.immediate_results(s.root);proof=p.with_suffix(".json.ots");proof.write_bytes(b"synthetic")
+                results[f.KEY].update(estado=f.READY,sha256_ots=hashfile(proof),altura=1,confirmacoes=6,bloco="a"*64,horario_bloco_utc="2026-12-18")
+                with patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check),patch("finalizacao.ots",return_value={"estado":"nao_confirmado"}),patch("finalizacao.refresh",return_value=results):
+                    pdf2=f.finalize(s.root,"test",mode="bitcoin")
+                    from pypdf import PdfReader
+                    data=json.loads(PdfReader(pdf2).attachments["Emissao-contexto.json"][0])
+                    self.assertIn(before,data["emissoes_anteriores"].values())
+                    self.assertEqual(hashfile(pdf),before);self.assertEqual(hashfile(p),original)
+                    self.assertEqual(f.verify_final(s.root,pdf2)["rfc3161_coleta"]["estado"],tsa.READY)
+            finally:s.close()
