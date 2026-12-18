@@ -4,7 +4,7 @@ from PIL import Image
 from core import Session, verify, export_zip, hashfile
 from presentation import model, br, duration
 from reports import publish
-from recording import consolidate_mp4, probe_video
+from recording import consolidate_mp4, probe_video, finalize_video, requires_mp4
 def png(size):
     out=io.BytesIO();Image.new("RGB",size,"#e6eff5").save(out,"PNG");return out.getvalue()
 class Changes(unittest.TestCase):
@@ -73,7 +73,7 @@ class Changes(unittest.TestCase):
             orig={}
             for p in sorted((s.root/"Video").glob("*.mkv")):
                 orig[p]=hashfile(p);s.register(p.relative_to(s.root).as_posix(),"segmento_video",**probe_video("ffprobe",p))
-            e=consolidate_mp4(s);self.assertEqual(e["tipo"],"video_derivado");self.assertGreaterEqual(len(e["dados"]["fontes"]),2)
+            result=finalize_video(s);self.assertEqual(result["estado"],"gerado");e=s.events[-1];self.assertEqual(e["tipo"],"video_derivado");self.assertGreaterEqual(len(e["dados"]["fontes"]),2)
             self.assertTrue(probe_video("ffprobe",s.root/e["dados"]["arquivo"])["legivel_ffprobe"])
             for p,h in orig.items():self.assertEqual(hashfile(p),h)
             with self.assertRaises(FileExistsError):consolidate_mp4(s)
@@ -88,3 +88,20 @@ class Changes(unittest.TestCase):
             with self.assertRaises(ValueError):consolidate_mp4(s)
             self.assertFalse((s.root/"Video/Gravacao-consolidada.mp4").exists());self.assertEqual(p.read_bytes(),b"bad")
         finally:s.close()
+
+    def test_mandatory_video_modes(self):
+        from unittest.mock import patch
+        for mode in ("video","hibrido","prints"):
+            s=self.session(mode)
+            try:
+                with patch("recording.consolidate_mp4",side_effect=ValueError("erro sintético")) as fn:
+                    result=finalize_video(s)
+                    if mode=="prints":
+                        self.assertFalse(requires_mp4(mode));fn.assert_not_called()
+                        self.assertEqual(result["estado"],"nao_aplicavel")
+                    else:
+                        self.assertTrue(requires_mp4(mode));fn.assert_called_once_with(s)
+                        self.assertEqual(result["estado"],"falha")
+                        self.assertEqual(s.events[-1]["tipo"],"falha_mp4")
+                        self.assertFalse((s.root/"Video/Gravacao-consolidada.mp4").exists())
+            finally:s.close()

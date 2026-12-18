@@ -133,3 +133,18 @@ def consolidate_mp4(s):
                           fontes=[{"arquivo":d["arquivo"],"sha256":d["sha256"]} for d in es],**info)
     finally:
         listing.unlink(missing_ok=True);tmp.unlink(missing_ok=True)
+
+
+def requires_mp4(mode):
+    return mode in ("video","hibrido")
+
+def finalize_video(s):
+    """Mandatory MP4 for new video sessions; failure stays explicit in the journal."""
+    if not requires_mp4(s.events[0]["dados"]["modo"]):
+        return {"estado":"nao_aplicavel"}
+    try:
+        e=consolidate_mp4(s)
+        return {"estado":"gerado","arquivo":e["dados"]["arquivo"]}
+    except Exception as exc:
+        s.event("falha_mp4",motivo=str(exc))
+        return {"estado":"falha","motivo":str(exc)}

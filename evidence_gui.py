@@ -15,7 +15,7 @@ def gui(smoke=False):
     from PySide6.QtWidgets import (QApplication,QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,
        QComboBox,QPushButton,QFileDialog,QMessageBox,QInputDialog,QListWidget,QFormLayout,QFrame,QCheckBox,QListWidgetItem,QDialogButtonBox,QProgressDialog)
     from PIL import ImageGrab
-    from recording import bounds,Recorder,locate,consolidate_mp4
+    from recording import bounds,Recorder,locate,requires_mp4,finalize_video
     from presentation import captures,acquisition,br
     from reports import publish
     import temporal, assinatura, finalizacao
@@ -101,7 +101,7 @@ def gui(smoke=False):
             self.operator=QLineEdit(prefs.get("operator",""));self.case=QLineEdit();self.desc=QPlainTextEdit();self.desc.setPlaceholderText("O que será documentado?");self.desc.setMaximumHeight(95)
             self.dest=QLineEdit(prefs.get("dest",str(Path.home())));dr=QHBoxLayout();dr.addWidget(self.dest);dr.addWidget(button("Escolher…",self.choose))
             self.context=QCheckBox("Preservar também a tela integral ao capturar região");self.context.setChecked(prefs.get("context",False))
-            self.mp4=QCheckBox("Gerar um único vídeo MP4 ao encerrar (sem áudio)");self.mp4.setChecked(prefs.get("mp4",False));self.mp4.setToolTip("Reúne os segmentos MKV em um único MP4, sem recodificação. Os segmentos originais e seus hashes são preservados.")
+            self.mp4=QLabel("MP4 gerado automaticamente ao encerrar (sem áudio)");self.mp4.setToolTip("Reúne os segmentos MKV em um único MP4, sem recodificação. Os segmentos originais e seus hashes são preservados.")
             self.tsa=QCheckBox("Certificação temporal FreeTSA (internet)");self.tsa.setChecked(prefs.get("freetsa",True))
             self.ots=QCheckBox("Bitcoin / OpenTimestamps (opcional; pode demorar)");self.ots.setChecked(prefs.get("bitcoin_optional",False))
             self.ntp=QCheckBox("Consultar referências públicas de horário NTP");self.ntp.setChecked(prefs.get("ntp",True))
@@ -202,7 +202,7 @@ def gui(smoke=False):
                 self.close()
             QTimer.singleShot(150,done)
         def options(self):
-            self.context.setEnabled(self.mode.currentData()!="video");self.mp4.setEnabled(self.mode.currentData()!="prints")
+            self.context.setEnabled(self.mode.currentData()!="video");self.mp4.setVisible(requires_mp4(self.mode.currentData()))
         def error(self,e):QMessageBox.critical(self,"Evidence",str(e))
         def choose(self):
             p=QFileDialog.getExistingDirectory(self,"Pasta do caso",self.dest.text())
@@ -217,7 +217,7 @@ def gui(smoke=False):
                 if not self.operator.text().strip():raise ValueError("Informe o responsável.")
                 if QMessageBox.question(self,"Confirmar coleta","A sessão pode captar informações de todos os monitores. Iniciar agora?")!=QMessageBox.StandardButton.Yes:return
                 self.hot.register()
-                atomic(config,json.dumps({"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"mp4":self.mp4.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
+                atomic(config,json.dumps({"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
                 self.s=Session.create(dest,mode,self.case.text(),self.operator.text(),self.desc.toPlainText(),rect,organized=True)
                 if self.tsa.isChecked() or self.ots.isChecked() or self.ntp.isChecked():
                     self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked(),dual=self.tsa.isChecked());self.anchors.mark(self.s,"inicio")
@@ -361,15 +361,17 @@ def gui(smoke=False):
                 if self.rec and self.rec.proc and not self.rec.closed:self.rec.stop()
                 s.event("fim_coleta")
                 if self.anchors:self.anchors.mark(s,"fim")
-                if self.rec and self.mp4.isChecked():
-                    try:consolidate_mp4(s)
-                    except Exception as e:s.event("falha_mp4",motivo=str(e))
+                video_result=self.run_job(self,lambda:finalize_video(s)) if requires_mp4(s.events[0]["dados"]["modo"]) else {"estado":"nao_aplicavel"}
                 s.event("selecao_relatorio",capturas_seq=self.review(s))
                 for n in __import__("core").entries(s.root):
                     if n not in s.registered() and n not in (".lock","Eventos.jsonl"):s.register(n,"artefato_recuperado",observacao="Arquivo sem evento anterior")
                 s.event("selagem_planejada",assinatura=self.sign.isChecked(),ots=self.ots.isChecked(),ntp=self.ntp.isChecked(),rfc3161=self.tsa.isChecked())
                 s.event("encerramento")
                 extra="";seal=None
+                if video_result["estado"]=="falha":
+                    extra+="\nATENÇÃO: MP4 não gerado. Segmentos originais preservados na auditoria. Motivo: "+video_result["motivo"]
+                elif video_result["estado"]=="gerado":
+                    extra+="\nVídeo MP4 consolidado e preservado."
                 if self.anchors:
                     try:self.anchors.close()
                     except Exception as e:extra+="\nConsulta temporal incompleta: "+str(e)

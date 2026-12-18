@@ -1,3 +1,9 @@
+Evidence 2.6.3 — MP4 obrigatório
+
+- Gravação contínua e sessão híbrida: MP4 automático ao encerrar normalmente.
+- MKV originais preservados; falhas registradas e exibidas.
+- Dossiês anteriores não modificados.
+
 Evidence 2.6.2 — emissão imediata, organização e compatibilidade
 
 - FreeTSA + assinatura: certificado solicitado ao encerrar, emissão automática, cancelamento seguro.

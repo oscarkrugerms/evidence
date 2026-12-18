@@ -1,3 +1,6 @@
+Evidence 2.6.3 — Linux, Python 3.12
+77 testes: 75 passaram, 2 ignorados (OTS e PowerShell Windows). FFmpeg real: consolidação obrigatória de segmentos, originais preservados, MP4 legível e verificado. Testes dos três modos e falha explícita. Captura Windows e assinatura A1/A3 exigem homologação prática.
+
 Evidence 2.6.2 — Linux, Python 3.12
 76 testes: 74 passaram, 2 ignorados (OTS e PowerShell Windows). PDF/ZIP real da 2.6.1 verificado integralmente sem modificar os arquivos; quatro carimbos RFC3161, CRL e CMS conferidos. Fluxo de encerramento testado com funções simuladas, incluindo adiamento, cancelamento e falha. Interface e certificados A1/A3 no Windows exigem homologação prática.
 
