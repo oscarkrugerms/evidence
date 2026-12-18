@@ -1,0 +1,74 @@
+name: Testes Evidence
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '0'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.12'
+      - name: Dependências de mídia e criptografia (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue) -or !(Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (!(Get-Command openssl -ErrorAction SilentlyContinue)) {
+            $gitBin = Join-Path $env:ProgramFiles 'Git\usr\bin'
+            if (!(Test-Path (Join-Path $gitBin 'openssl.exe'))) { throw 'OpenSSL não localizado' }
+            $gitBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          }
+      - name: Dependências de mídia e criptografia (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl
+      - name: Validar ferramentas
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          openssl version
+      - name: Instalar Python e OTS
+        run: |
+          python -m pip install -r requirements.txt opentimestamps-client
+          python -m pip check
+          python ots_windows.py --self-test
+      - name: Testes de regressão
+        run: python -m unittest discover -s tests -v
+      - name: Regressão com locale ASCII (Linux)
+        if: runner.os == 'Linux'
+        env:
+          LC_ALL: C
+          PYTHONCOERCECLOCALE: '0'
+        run: python -m unittest discover -s tests -v
+      - name: Smoke da interface (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 2
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python evidence_gui.py --smoke
+      - name: Verificar versão
+        run: python evidence_gui.py --version
