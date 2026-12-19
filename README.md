@@ -18,9 +18,9 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 ## Novidades 3.1.0
 
-- Dossiê de transporte ZIP com PDF assinado, MP4 (se produzido) e ZIP interno de evidências. O hash do ZIP interno e do MP4 integra o PDF; o ZIP externo não é objeto da própria assinatura.
+- Um único ZIP de evidências com originais, relatório de coleta sem assinatura, manifesto e MP4 (se produzido). O PDF final assinado fica fora do ZIP e contém seu SHA-256 e o do MP4 avulso. O ZIP não é alterado após a assinatura.
 - SHA-256, tamanho e duração (vídeo) destacados no início do relatório.
-- Verificador independente aceita o dossiê completo ou PDF/ZIP interno/MP4 separados.
+- Verificador independente aceita PDF assinado, ZIP de evidências e MP4 separados.
 - Linux Mint: X11, PySide6, FFmpeg, atalhos globais, Chromium isolado, A1 por PKCS#12, instalação por usuário e atualizações verificadas. A3 continua no Windows; não é suportado no Linux. Wayland e outras distribuições não homologados.
 
 ## Instalação

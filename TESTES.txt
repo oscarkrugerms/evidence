@@ -1,8 +1,10 @@
 Evidence 3.1.0 — regressão local Linux
-94 testes: 91 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
+93 testes: 90 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
 CMS CAdES assinado com PFX sintético real (senha incorreta e conteúdo adulterado rejeitados).
-Verificação dos dois dossiês reais 2.6.1/3.0.1 em ZIP de transporte temporário;
-MP4 alterado em cópia rejeitado, arquivos originais preservados.
+Verificação dos dois dossiês reais 2.6.1/3.0.1; MP4 alterado em cópia rejeitado.
+Regressão de emissão imediata: um único ZIP de evidências, SHA-256 da cópia externa
+idêntico ao PDF assinado, relatório de coleta sem assinatura no ZIP, sem ZIP aninhado
+ou PDF assinado no pacote. Emissões anteriores preservadas.
 ZIP de instalação Linux construído e SHA-256 conferido. PySide6, X11/Playwright e instalação
 real em Mint ainda não homologados neste ambiente; CI Windows e Linux a executar.
 Não é auditoria externa; A1 ICP-Brasil e ITI exigem teste físico. A3 Linux fora do escopo.

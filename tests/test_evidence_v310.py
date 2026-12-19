@@ -5,17 +5,6 @@ from core import hashfile
 import dossier
 
 class NewDossier(unittest.TestCase):
-    def test_transport_components(self):
-        with tempfile.TemporaryDirectory() as td:
-            d=Path(td);pdf=d/"signed.pdf";pdf.write_bytes(b"pdf")
-            z=d/("EvidenciasID"+"a"*16+".zip");z.write_bytes(b"archive")
-            v=d/"video.mp4";v.write_bytes(b"mp4")
-            out=dossier.create(pdf,z,v)
-            with zipfile.ZipFile(out) as a:
-                self.assertEqual(set(a.namelist()),{dossier.PDF,dossier.MP4,z.name})
-                self.assertEqual(a.read(dossier.MP4),v.read_bytes())
-                self.assertEqual(a.read(dossier.PDF),pdf.read_bytes())
-            self.assertEqual(hashfile(out),hashfile(dossier.create(pdf,z,v)))
     def test_bad_names(self):
         with tempfile.TemporaryDirectory() as td:
             z=Path(td)/"bad.zip"

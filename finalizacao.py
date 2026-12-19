@@ -370,11 +370,11 @@ def finalize(root,thumb,online=True,mode="imediato"):
         pdf=emission/"Relatorio-definitivo-assinado.pdf";write_new(pdf,signed)
         record(emission/"Emissao.json",{"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
         out=outer(root) or root.parent
-        from dossier import create
-        bundle=create(pdf,archive,video if video.is_file() else None)
+        # The external signed PDF references this exact, already-closed ZIP.
+        # Never insert the signed PDF into it or create another transport ZIP.
+        put(out/name,source=archive,exact=True)
         target=put(out/"Relatorio-assinado.pdf",source=pdf)
         if video.is_file():put(out/"Gravacao.mp4",source=video)
-        put(out/bundle.name,source=bundle,exact=True)
         # Only retire exact presentation copies after successful signed publication.
         clean_verified_copies(root)
         # Publish before requesting detached stamps. Submission is bounded

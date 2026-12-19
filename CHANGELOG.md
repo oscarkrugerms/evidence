@@ -1,7 +1,7 @@
 # Evidence 3.1.0 — candidata Windows e Linux Mint
 
-- Dossiê completo de transporte, sem circularidade criptográfica: PDF assinado, ZIP original selado e MP4.
-- Hashes e identificação do vídeo e ZIP no início do relatório; conferência do ZIP completo.
+- Publicação simplificada: um ZIP de evidências fechado antes da assinatura (com relatório de coleta sem assinatura e MP4), PDF final assinado separado e MP4 avulso.
+- Hashes e identificação do vídeo e ZIP no início do relatório; conferência do ZIP e do MP4 com o PDF assinado.
 - Linux Mint 22.3 XFCE/X11: captura, vídeo, atalhos, assinatura A1 PKCS#12, Chromium, instalação e atualização por usuário; A3 continua exclusivamente no Windows.
 - CI Linux (Ubuntu 24.04 como base compatível e Xvfb) e Windows; homologação física e validação ITI ainda pendentes.
 

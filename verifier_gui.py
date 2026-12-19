@@ -14,9 +14,6 @@ def dialog(parent=None):
     for label,ext in (("Relatório PDF","pdf"),("Pacote de evidências","zip"),("Vídeo consolidado","mp4")):
         row=QHBoxLayout();row.addWidget(QLabel(label));field=QLineEdit();files[ext]=field;row.addWidget(field)
         b=QPushButton("Selecionar…");b.clicked.connect(lambda checked=False,f=field,e=ext:f.setText(QFileDialog.getOpenFileName(d,"Selecionar arquivo",f.text(),e.upper()+" (*."+e+")")[0] or f.text()));row.addWidget(b);l.addLayout(row)
-    bundle=QLineEdit()
-    row=QHBoxLayout();row.addWidget(QLabel("Ou dossiê completo"));row.addWidget(bundle)
-    b=QPushButton("Selecionar…");b.clicked.connect(lambda:bundle.setText(QFileDialog.getOpenFileName(d,"Dossiê completo",bundle.text(),"ZIP (*.zip)")[0] or bundle.text()));row.addWidget(b);l.addLayout(row)
     online=QCheckBox("Consultar também Bitcoin pela internet (opcional)");l.addWidget(online)
     details=QPlainTextEdit();details.setReadOnly(True);l.addWidget(details,1)
     row=QHBoxLayout();run=QPushButton("Verificar");save=QPushButton("Exportar HTML");save.setEnabled(False);row.addWidget(run);row.addWidget(save);l.addLayout(row)
@@ -24,16 +21,10 @@ def dialog(parent=None):
     def check():
         if state.get("worker") and state["worker"].is_alive():return
         args=[x.text().strip() or None for x in files.values()]
-        full=bundle.text().strip()
-        if full and any(args):QMessageBox.warning(d,"Evidence","Selecione apenas o dossiê completo ou os arquivos separados.");return
-        if not full and not args[0]:QMessageBox.warning(d,"Evidence","Selecione o PDF assinado.");return
+        if not args[0]:QMessageBox.warning(d,"Evidence","Selecione o PDF assinado.");return
         net=online.isChecked();details.setPlainText("Conferindo…");run.setEnabled(False);save.setEnabled(False);state.clear()
         def work():
-            try:
-                if full:
-                    from dossier import verify_bundle
-                    state["result"]=verify_bundle(full,online=net)
-                else:state["result"]=verify_all(*args,online=net)
+            try:state["result"]=verify_all(*args,online=net)
             except Exception as e:state["error"]=str(e)
         state["worker"]=threading.Thread(target=work,daemon=True);state["worker"].start();timer.start()
     def poll():

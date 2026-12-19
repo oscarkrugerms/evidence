@@ -1,34 +1,12 @@
-"""Transport ZIP: the signed PDF authenticates the inner ZIP and MP4, not itself."""
-import os, re, shutil, tempfile, zipfile, uuid
+"""Read-only compatibility for transport ZIPs from the earlier 3.1.0 candidate."""
+import re, shutil, tempfile, zipfile
 from pathlib import Path
-from core import hashfile
 from editorial import valid_package_name
 
 PDF="Relatorio-assinado.pdf"
 MP4="Gravacao.mp4"
 def valid_name(name):
     return bool(re.fullmatch(r"Dossie-ID[0-9a-f]{16}\.zip",name))
-def create(pdf,archive,mp4=None):
-    pdf,archive=Path(pdf),Path(archive)
-    if not valid_package_name(archive.name):raise ValueError("Nome de pacote inválido")
-    dest=pdf.parent/("Dossie-ID"+archive.stem.removeprefix("EvidenciasID")+".zip")
-    if not valid_name(dest.name):raise ValueError("Nome de dossiê inválido")
-    sources={PDF:pdf,archive.name:archive}
-    if mp4 is not None:sources[MP4]=Path(mp4)
-    tmp=dest.with_name(dest.name+".part-"+uuid.uuid4().hex)
-    try:
-        with zipfile.ZipFile(tmp,"x",compression=zipfile.ZIP_STORED,allowZip64=True) as z:
-            for name,source in sources.items():z.write(source,name)
-        with zipfile.ZipFile(tmp) as z:
-            import hashlib
-            for name,source in sources.items():
-                with z.open(name) as f:
-                    if hashlib.file_digest(f,"sha256").hexdigest()!=hashfile(source):raise ValueError("Cópia divergente")
-        from organized import put
-        put(dest,source=tmp,exact=True)
-        return dest
-    finally:tmp.unlink(missing_ok=True)
-
 def verify_bundle(path,online=False):
     from audit import verify_all
     from pypdf import PdfReader

@@ -83,13 +83,18 @@ ess_cert_id_alg=sha256
                     self.assertEqual(f.verify_final(s.root,pdf)["rfc3161_coleta"]["estado"],tsa.READY)
                     package=json.loads(PdfReader(pdf).attachments["Pacote-evidencias.json"][0])
                     self.assertRegex(package["arquivo"],r"^EvidenciasID[0-9a-f]{16}\.zip$")
-                    z=next(f.location(s.root).glob("Emissao-*/"+package["arquivo"]))
+                    z=pdf.parent/package["arquivo"]
                     self.assertTrue(z.is_file())
                     self.assertEqual(hashfile(z),package["sha256"])
                     self.assertIn("OK",f.verify_embedded(pdf,archive=z)["arquivos_originais"])
-                    from dossier import verify_bundle
-                    bundle=next(pdf.parent.glob("Dossie-ID*.zip"))
-                    self.assertIn("OK",verify_bundle(bundle)["arquivos_originais"])
+                    import zipfile
+                    self.assertEqual(list(pdf.parent.glob("*.zip")),[z])
+                    self.assertFalse(list(pdf.parent.glob("Dossie-ID*.zip")))
+                    with zipfile.ZipFile(z) as packed:
+                        self.assertIn("Relatorio.pdf",packed.namelist())
+                        self.assertEqual(packed.read("Relatorio.pdf"),(s.root/"Relatorio.pdf").read_bytes())
+                        self.assertFalse(any("assinado" in n.lower() or n.endswith(".zip") for n in packed.namelist()))
+                    self.assertEqual(hashfile(z),package["sha256"])
                     self.assertIn(package["sha256"],PdfReader(pdf).pages[0].extract_text().replace("\n",""))
                     body=" ".join(" ".join(pg.extract_text().split()) for pg in PdfReader(pdf).pages)
                     self.assertIn("Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico",body)
@@ -116,7 +121,7 @@ ess_cert_id_alg=sha256
                     package2=json.loads(PdfReader(pdf2).attachments["Pacote-evidencias.json"][0])
                     self.assertNotEqual(package["arquivo"],package2["arquivo"])
                     self.assertEqual(hashfile(z),package["sha256"])
-                    self.assertIn("OK",f.verify_embedded(pdf2,archive=next(f.location(s.root).glob("Emissao-*/"+package2["arquivo"])))["arquivos_originais"])
+                    self.assertIn("OK",f.verify_embedded(pdf2,archive=pdf2.parent/package2["arquivo"])["arquivos_originais"])
                     self.assertEqual(hashfile(pdf),before);self.assertEqual(hashfile(p),original)
                     self.assertEqual(f.verify_final(s.root,pdf2)["rfc3161_coleta"]["estado"],tsa.READY)
             finally:s.close()
