@@ -50,7 +50,7 @@ class Sessions(unittest.TestCase):
     def test_legacy(self):
         r=self.parent/"legacy";r.mkdir();(r/"Captura.png").write_bytes(png());manifest(r);self.assertIn("anterior",verify(r))
     def test_command(self):
-        c=commands("ffmpeg",(-1920,0,3840,1080));self.assertIn("gdigrab",c);self.assertIn("-1920",c);self.assertIn("-an",c);self.assertIn("Video/Segmento-%06d.mkv",c)
+        c=commands("ffmpeg",(-1920,0,3840,1080),platform_name="nt");self.assertIn("gdigrab",c);self.assertIn("-1920",c);self.assertIn("-an",c);self.assertIn("Video/Segmento-%06d.mkv",c)
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg não disponível no PATH")
     def test_real_segments(self):
         s=self.create("hibrido")

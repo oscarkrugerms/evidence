@@ -234,7 +234,8 @@ def full_page(url):
     try:from playwright.sync_api import sync_playwright
     except ImportError as exc:raise RuntimeError("Playwright indisponível; instale a distribuição oficial.") from exc
     with sync_playwright() as p:
-        browser=p.chromium.launch(channel="msedge",headless=True,chromium_sandbox=True)
+        import os
+        browser=p.chromium.launch(**({"channel":"msedge"} if os.name=="nt" else {}),headless=True,chromium_sandbox=True)
         try:
             context=browser.new_context(viewport={"width":1365,"height":900},device_scale_factor=1,accept_downloads=False,service_workers="block")
             # Do not load local protocols or obviously private destinations. The
@@ -266,16 +267,16 @@ def full_page(url):
             redirects=[];request=response.request if response else None
             while request is not None and len(redirects)<32:
                 redirects.append(request.url);request=request.redirected_from
-            meta={"url":url,"url_final":page.url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":"Edge headless local, perfil isolado, conteúdo renderizado, sem rolagem automática/lazy-load garantido","captura":now()}
+            meta={"url":url,"url_final":page.url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":("Edge" if os.name=="nt" else "Chromium")+" headless local, perfil isolado, conteúdo renderizado, sem rolagem automática/lazy-load garantido","captura":now()}
             return png,meta
         finally:browser.close()
 
 def collect_full_page(s,url,fetch=full_page):
-    s.event("web_solicitada",url=url,provedor="Edge local")
+    s.event("web_solicitada",url=url,provedor="Navegador local")
     try:
         png,meta=fetch(url)
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png)>MAX_PDF:raise ValueError("PNG inválido")
         e=s.capture(png,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
-        _write(s,"Web","Edge-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=meta["status"])
+        _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=meta["status"])
         return e
     except Exception as exc:s.event("falha_web",url=url,motivo=str(exc)[:1500]);raise

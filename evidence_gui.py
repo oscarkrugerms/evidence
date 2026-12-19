@@ -10,7 +10,11 @@ def cli():
         from verifier_gui import main
         return main(a.smoke)
     if a.verify:
-        try:print(organized.verify_presentation(a.verify) if a.verify.is_dir() else verify(a.verify));return 0
+        try:
+            if a.verify.is_dir():print(organized.verify_presentation(a.verify))
+            elif __import__("dossier").valid_name(a.verify.name):print(json.dumps(__import__("dossier").verify_bundle(a.verify),ensure_ascii=False,indent=2))
+            else:print(verify(a.verify))
+            return 0
         except Exception as e:print("FALHA:",e,file=sys.stderr);return 1
     return gui(a.smoke)
 def gui(smoke=False):
@@ -24,14 +28,15 @@ def gui(smoke=False):
     from reports import publish
     import temporal, assinatura, finalizacao
     import threading
-    index=Path(__file__).parent/"sessoes-v220.json"
+    from linux_support import state_dir
+    index=state_dir()/"sessoes-v220.json"
     def known():
         try:return [Path(x) for x in json.loads(index.read_text(encoding="utf-8")) if isinstance(x,str)]
         except Exception:return []
     def remember(root):
         atomic(index,json.dumps(list(dict.fromkeys([str(x) for x in known()]+[str(root)])),ensure_ascii=False).encode())
     from ctypes import wintypes
-    config=Path(__file__).parent/"preferences-v2.json"
+    config=state_dir()/"preferences-v2.json"
     try:prefs=json.loads(config.read_text(encoding="utf-8"))
     except Exception:prefs={}
     from language import tr,apply
@@ -62,14 +67,26 @@ def gui(smoke=False):
                       min(self.image.width,round((r.right()+1-t.left())*self.image.width/t.width())),min(self.image.height,round((r.bottom()+1-t.top())*self.image.height/t.height())))
             self.accept()
     class Hotkeys(QAbstractNativeEventFilter):
-        def __init__(self,owner):super().__init__();self.owner=owner;self.ids=[]
+        def __init__(self,owner):
+            super().__init__();self.owner=owner;self.ids=[];self.xkeys=None
+            self.xtimer=QTimer(owner);self.xtimer.timeout.connect(self.poll)
+        def poll(self):
+            if self.xkeys:self.xkeys.poll()
+        def dispatch(self,i):
+            if self.owner.web_active:return
+            fn={1:lambda:self.owner.capture(False),2:lambda:self.owner.capture(True),3:self.owner.toggle,4:self.owner.end,5:self.owner.note}[i]
+            QTimer.singleShot(0,fn)
         def register(self):
-            if os.name!="nt":return
+            if os.name!="nt":
+                from linux_support import Hotkeys
+                self.xkeys=Hotkeys(self.dispatch);self.xkeys.register();self.xtimer.start(50);return
             for i,vk in enumerate((0x78,0x79,0x7A,0x77,0x76),1): # F9,F10,F11,F8,F7
                 if not ctypes.windll.user32.RegisterHotKey(None,i,0x4000|0x0002|0x0004,vk):
                     self.close();raise RuntimeError("Atalho Ctrl+Shift+F9/F10/F11/F8/F7 ocupado.")
                 self.ids.append(i)
         def close(self):
+            self.xtimer.stop()
+            if self.xkeys:self.xkeys.close();self.xkeys=None
             if os.name=="nt":
                 for i in self.ids:ctypes.windll.user32.UnregisterHotKey(None,i)
             self.ids=[]
@@ -176,11 +193,11 @@ def gui(smoke=False):
                 if not new:
                     if not automatic:QMessageBox.information(self,"Atualizações","Você está usando a versão mais recente.")
                     return
-                if not updates.downloadable(new) or os.name!="nt":
+                if not updates.downloadable(new):
                     if not automatic and QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+" disponível. Instalador verificável não encontrado nesta release. Abrir página oficial?")==QMessageBox.StandardButton.Yes:
                         QDesktopServices.openUrl(QUrl(new["url"]))
                     return
-                if QMessageBox.question(self,"Atualização disponível","Evidence "+new["versao"]+" está disponível. Baixar, verificar e instalar agora? O Evidence será fechado e reaberto após a instalação. Seus dossiês e preferências serão preservados. O instalador ainda não possui assinatura de código.")!=QMessageBox.StandardButton.Yes:return
+                if QMessageBox.question(self,"Atualização disponível","Evidence "+new["versao"]+" está disponível. Baixar, verificar e instalar agora? O Evidence será fechado e reaberto após a instalação. Seus dossiês e preferências serão preservados. A origem e o SHA-256 serão conferidos; o pacote não possui assinatura de código.")!=QMessageBox.StandardButton.Yes:return
                 self.download_update(new)
             QTimer.singleShot(150,done)
         def download_update(self,release):
@@ -296,7 +313,12 @@ def gui(smoke=False):
         def perform_capture(self,region,was):
             try:
                 instant=now();mono=time.monotonic_ns()-self.s.start_ns
-                im=ImageGrab.grab(all_screens=True).convert("RGB");size=im.size;box=None
+                if os.name=="nt":
+                    im=ImageGrab.grab(all_screens=True).convert("RGB");method="Windows GDI via Pillow ImageGrab"
+                else:
+                    from linux_support import display_name
+                    im=ImageGrab.grab(xdisplay=display_name()).convert("RGB");method="X11 via Pillow ImageGrab"
+                size=im.size;box=None
                 if region:
                     d=Region(im)
                     if not d.exec():self.s.event("falha_captura",motivo="Seleção cancelada");return
@@ -304,13 +326,13 @@ def gui(smoke=False):
                     context_seq=None
                     if self.context.isChecked():
                         full=io.BytesIO();im.save(full,format="PNG")
-                        ev=self.s.capture(full.getvalue(),papel="contexto",metodo="Windows GDI via Pillow ImageGrab",captura=instant,
+                        ev=self.s.capture(full.getvalue(),papel="contexto",metodo=method,captura=instant,
                                           monotonico_aquisicao_ns=mono,tela_px=list(size),regiao_px=None,dimensoes_px=list(size))
                         context_seq=ev["seq"]
                     im=im.crop(box)
                 else:context_seq=None
                 out=io.BytesIO();im.save(out,format="PNG")
-                capture_event=self.s.capture(out.getvalue(),metodo="Windows GDI via Pillow ImageGrab",captura=instant,monotonico_aquisicao_ns=mono,
+                capture_event=self.s.capture(out.getvalue(),metodo=method,captura=instant,monotonico_aquisicao_ns=mono,
                                tela_px=list(size),regiao_px=list(box) if box else None,dimensoes_px=list(im.size),contexto_seq=context_seq,papel="principal")
                 if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
             except Exception as e:
@@ -350,7 +372,7 @@ def gui(smoke=False):
             def local_page():
                 try:
                     address=url.text().strip();web.public_url(address,resolve=False)
-                    if QMessageBox.question(dlg,"Captura integral local","Abrir a URL pública em perfil Edge temporário e isolado (sem login)?")!=QMessageBox.StandardButton.Yes:return
+                    if QMessageBox.question(dlg,"Captura integral local","Abrir a URL pública em perfil de navegador temporário e isolado (sem login)?")!=QMessageBox.StandardButton.Yes:return
                     self.busy=True
                     self.run_job(dlg,lambda:web.collect_full_page(self.s,address))
                     if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
@@ -366,7 +388,7 @@ def gui(smoke=False):
                     info.setText(f"{len(paths)} arquivo(s) importado(s), sem execução do conteúdo.")
                 except Exception as e:info.setText("Falha: "+str(e))
                 finally:self.busy=False
-            layout.addWidget(button("Capturar URL remota (FreeTSA)",perform,True));layout.addWidget(button("Capturar página integral (Edge local)",local_page));layout.addWidget(button("Importar HTML / WACZ",import_web));layout.addWidget(button("Voltar à sessão",dlg.accept))
+            layout.addWidget(button("Capturar URL remota (FreeTSA)",perform,True));layout.addWidget(button("Capturar página integral (navegador local)",local_page));layout.addWidget(button("Importar HTML / WACZ",import_web));layout.addWidget(button("Voltar à sessão",dlg.accept))
             # Prevent global hotkeys and session finalization while this dialog is open.
             apply(dlg);self.web_active=True
             try:dlg.exec()
@@ -572,7 +594,7 @@ def gui(smoke=False):
             try:
                 verify(root)
                 if op==choices[0]:
-                    thumb=assinatura.choose() if QMessageBox.question(self,"Assinatura","Selecionar certificado Windows?")==QMessageBox.StandardButton.Yes else None
+                    thumb=assinatura.choose() if QMessageBox.question(self,"Assinatura","Selecionar certificado digital?")==QMessageBox.StandardButton.Yes else None
                     online=QMessageBox.question(self,"OpenTimestamps","Enviar compromisso criptográfico aos servidores públicos?")==QMessageBox.StandardButton.Yes
                     seal=temporal.final_seal(root,online,thumb);z=temporal.export_supplement(root);organized.present(root,seal)
                     result=json.loads((seal/"Resultado.json").read_bytes())
@@ -618,7 +640,11 @@ def gui(smoke=False):
             if choice==QMessageBox.StandardButton.Cancel:return
             p=QFileDialog.getOpenFileName(self,"ZIP",self.dest.text(),"ZIP (*.zip)")[0] if choice==QMessageBox.StandardButton.Yes else QFileDialog.getExistingDirectory(self,"Pasta",self.dest.text())
             if p:
-                try:QMessageBox.information(self,"Verificação",organized.verify_presentation(p) if Path(p).is_dir() else verify(p))
+                try:
+                    if __import__("dossier").valid_name(Path(p).name):
+                        result=json.dumps(__import__("dossier").verify_bundle(p),ensure_ascii=False,indent=2)
+                    else:result=organized.verify_presentation(p) if Path(p).is_dir() else verify(p)
+                    QMessageBox.information(self,"Verificação",result)
                 except Exception as e:self.error(e)
         def closeEvent(self,e):
             if self.update_active:e.ignore();return
@@ -645,7 +671,7 @@ def gui(smoke=False):
     """)
     lock=None
     try:
-        if not smoke:lock=Lock(Path(__file__).parent/".app.lock")
+        if not smoke:lock=Lock(state_dir()/".app.lock")
         w=Window();w.show()
         if smoke:QTimer.singleShot(80,app.quit)
         return app.exec()

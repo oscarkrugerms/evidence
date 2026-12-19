@@ -236,7 +236,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
         if not data_ntp.get("ntp"):continue
         story.append(p(name+" | consulta "+str(data_ntp.get("hora_consulta",{}).get("utc",""))))
         story.append(table([(x.get("servidor",""), ("Desvio externo - equipamento: "+str(x["offset_ms"])+" ms; RTT "+str(x.get("rtt_ms","não registrado"))+" ms; recebido "+str(x.get("recebido_utc","não registrado")) if "offset_ms" in x else "Sem resposta válida: "+str(x.get("erro","não informado")))) for x in data_ntp["ntp"]]))
-    story.extend([p("Formalização digital","Copper"),table([("Signatário do compromisso",editorial.signer_name(cert)),("Emissor",cert.get("issuer","Não informado")),("Número de série",cert.get("serial","Não informado")),("Impressão digital",cert.get("thumbprint","Não informado")),("Assinatura do compromisso","Conferida criptograficamente"),("Cadeia no Windows","Válida na consulta" if cert.get("cadeia_windows") else "Não confirmada: "+str(cert.get("status"))),("Assinatura do PDF","Incorporada no campo de assinatura na publicação; consultar o validador de PDF.")]),p("Proveniência e arquivos incorporados","Copper")])
+    story.extend([p("Formalização digital","Copper"),table([("Signatário do compromisso",editorial.signer_name(cert)),("Emissor",cert.get("issuer","Não informado")),("Número de série",cert.get("serial","Não informado")),("Impressão digital",cert.get("thumbprint","Não informado")),("Assinatura do compromisso","Conferida criptograficamente"),("Cadeia do certificado","Válida na consulta Windows" if cert.get("cadeia_windows") else "Não confirmada: "+str(cert.get("status"))),("Assinatura do PDF","Incorporada no campo de assinatura na publicação; consultar o validador de PDF.")]),p("Proveniência e arquivos incorporados","Copper")])
     for name,h in env.get("codigo_sha256",{}).items():story.append(p(name+" - "+h))
     for e in events:
         d=e["dados"]
@@ -359,6 +359,10 @@ def finalize(root,thumb,online=True,mode="imediato"):
         html_path=emission/"Relatorio-consulta.html"
         executive=editorial.summary(events,results,cert,mapping,omitted,mode,crl)
         executive["package"]=package
+        video=root/"Video"/"Gravacao-consolidada.mp4"
+        if video.is_file():
+            e=next(e for e in events if e["tipo"]=="video_derivado" and e["dados"]["arquivo"]=="Video/Gravacao-consolidada.mp4")
+            executive["video"]={"arquivo":"Gravacao.mp4","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
         build_pdf(root,unsigned,attachments,results,cert,sig,commit,mode,prior,executive,html_path)
         signed=assinatura.sign_pdf(unsigned,lambda b:assinatura.sign(b,thumb))
         a,b=assinatura.pdf_parts(signed);check=assinatura.check(a,b)
@@ -366,8 +370,11 @@ def finalize(root,thumb,online=True,mode="imediato"):
         pdf=emission/"Relatorio-definitivo-assinado.pdf";write_new(pdf,signed)
         record(emission/"Emissao.json",{"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"pdf_sha256":hashfile(pdf),"compromisso_sha256":hashfile(commitpath),"assinatura":check,"data":now()})
         out=outer(root) or root.parent
-        put(out/name,source=archive,exact=True)
+        from dossier import create
+        bundle=create(pdf,archive,video if video.is_file() else None)
         target=put(out/"Relatorio-assinado.pdf",source=pdf)
+        if video.is_file():put(out/"Gravacao.mp4",source=video)
+        put(out/bundle.name,source=bundle,exact=True)
         # Only retire exact presentation copies after successful signed publication.
         clean_verified_copies(root)
         # Publish before requesting detached stamps. Submission is bounded

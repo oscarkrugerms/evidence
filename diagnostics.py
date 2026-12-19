@@ -14,5 +14,11 @@ def check():
         import recording
         ff,probe=recording.locate();r["FFmpeg"]={"encontrado":True,"ffprobe":probe.name}
     except Exception:r["FFmpeg"]={"encontrado":False,"instalacao":"https://ffmpeg.org/download.html"}
-    r["Edge"]={"necessario":"Captura integral local (Windows e Edge instalado)","instalacao":"https://www.microsoft.com/edge"}
+    if os.name=="nt":r["Edge"]={"necessario":"Captura integral local (Windows e Edge instalado)","instalacao":"https://www.microsoft.com/edge"}
+    else:
+        from linux_support import bounds
+        try:r["X11"]={"encontrado":True,"dimensoes":bounds()}
+        except Exception as e:r["X11"]={"encontrado":False,"detalhe":str(e)}
+        r["A1"]="PFX/P12 (A3 não suportado no Linux)"
+        r["Chromium"]="Playwright: python -m playwright install chromium"
     return r

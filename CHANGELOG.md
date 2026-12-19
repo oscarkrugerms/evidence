@@ -1,3 +1,10 @@
+# Evidence 3.1.0 — candidata Windows e Linux Mint
+
+- Dossiê completo de transporte, sem circularidade criptográfica: PDF assinado, ZIP original selado e MP4.
+- Hashes e identificação do vídeo e ZIP no início do relatório; conferência do ZIP completo.
+- Linux Mint 22.3 XFCE/X11: captura, vídeo, atalhos, assinatura A1 PKCS#12, Chromium, instalação e atualização por usuário; A3 continua exclusivamente no Windows.
+- CI Linux (Ubuntu 24.04 como base compatível e Xvfb) e Windows; homologação física e validação ITI ainda pendentes.
+
 # Evidence 3.0.1 — distribuição Windows (candidata)
 
 - Inicialização direta pelo Python oficial embarcado, sem binário próprio não assinado obrigatório. Atalhos com ícone, verificador, reabertura e desinstalação atualizados.

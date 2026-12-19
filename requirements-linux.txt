@@ -1,0 +1,3 @@
+-r requirements.txt
+python-xlib>=0.33,<1
+opentimestamps-client

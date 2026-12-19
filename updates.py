@@ -26,7 +26,11 @@ def version(value):
 def asset_url(tag, name):
     return RELEASES + "/download/" + tag + "/" + name
 
-def select_release(items, current=VERSION, previews=False):
+def asset_names(v,platform_name=None):
+    # Explicit platform for tests; current OS for app at runtime.
+    platform_name=platform_name or ("win" if os.name=="nt" else "linux")
+    return ("Evidence-"+v+"-win64-setup.exe","SHA256SUMS.txt") if platform_name=="win" else ("Evidence-"+v+"-linux-x64.zip","SHA256SUMS-linux.txt")
+def select_release(items, current=VERSION, previews=False, platform_name="win"):
     local = version(current)
     if local is None or not isinstance(items, list):
         raise ValueError("Resposta de versões inválida.")
@@ -40,10 +44,10 @@ def select_release(items, current=VERSION, previews=False):
         if v is None or v <= local:
             continue
         tag = item["tag_name"]
-        installer = "Evidence-" + tag.lstrip("v") + "-win64-setup.exe"
+        installer,manifest = asset_names(tag.lstrip("v"),platform_name)
         assets = item.get("assets", [])
         files = {}
-        for name, limit in ((installer, MAX_INSTALLER), ("SHA256SUMS.txt", MAX_MANIFEST)):
+        for name, limit in ((installer, MAX_INSTALLER), (manifest, MAX_MANIFEST)):
             matches = [a for a in assets if isinstance(a, dict) and a.get("name")==name] if isinstance(assets,list) else []
             if len(matches) != 1:
                 continue
@@ -59,7 +63,7 @@ def select_release(items, current=VERSION, previews=False):
         options.append((v, {"versao": tag.lstrip("v"), "tag":tag,
                             "pre_release": item.get("prerelease") is True,
                             "url": RELEASES + "/tag/" + tag,
-                            "assets":files}))
+                            "assets":files,"platform":platform_name}))
     return max(options, key=lambda x: x[0])[1] if options else None
 
 def allowed_url(url, api=False):
@@ -87,7 +91,7 @@ def check(previews=False, fetch=None):
         data = response.read(2*1024*1024+1)
     if len(data) > 2*1024*1024:
         raise ValueError("Resposta excessiva.")
-    return select_release(json.loads(data), previews=previews)
+    return select_release(json.loads(data), previews=previews, platform_name="win" if os.name=="nt" else "linux")
 
 def manifest_hash(data, name):
     # Standard sha256sum format, including PowerShell's uppercase digest.
@@ -104,18 +108,22 @@ def installer_name(release):
     v=version(tag)
     if v is None or v<=version(VERSION) or release["versao"]!=tag.lstrip("v"):
         raise ValueError("Versão de atualização inválida.")
-    return "Evidence-"+release["versao"]+"-win64-setup.exe"
+    return asset_names(release["versao"],release.get("platform","win"))[0]
 
 def downloadable(release):
     name=installer_name(release)
-    return name in release["assets"] and "SHA256SUMS.txt" in release["assets"]
+    return name in release["assets"] and asset_names(release["versao"],release.get("platform","win"))[1] in release["assets"]
 
 def download(release, destination=None, fetch=None, progress=lambda done,total:None, cancelled=lambda:False):
     """Stage both assets outside the app; clean incomplete downloads."""
     name=installer_name(release)
     if not downloadable(release):raise ValueError("Release sem instalador e manifesto oficiais.")
     fetch=fetch or build_opener(Redirects()).open
-    parent=Path(destination) if destination else Path(os.environ["LOCALAPPDATA"])/"PDFTools"/"Evidence-updates"
+    if destination:parent=Path(destination)
+    elif release.get("platform","win")=="linux":
+        from linux_support import state_dir
+        parent=state_dir().parent/"updates"
+    else:parent=Path(os.environ["LOCALAPPDATA"])/"PDFTools"/"Evidence-updates"
     parent.mkdir(parents=True,exist_ok=True)
     folder=Path(tempfile.mkdtemp(prefix="update-",dir=parent))
     def get(asset, limit, expected=None):
@@ -140,11 +148,11 @@ def download(release, destination=None, fetch=None, progress=lambda done,total:N
             raise ValueError("SHA-256 informado pelo GitHub não confere.")
         return target
     try:
-        manifest=get("SHA256SUMS.txt",MAX_MANIFEST)
+        manifest=get(asset_names(release["versao"],release.get("platform","win"))[1],MAX_MANIFEST)
         expected=manifest_hash(manifest.read_bytes(),name)
         exe=get(name,MAX_INSTALLER,expected)
         with exe.open("rb") as f:
-            if f.read(2)!=b"MZ":raise ValueError("O arquivo não é um executável Windows.")
+            if f.read(2)!=(b"PK" if release.get("platform")=="linux" else b"MZ"):raise ValueError("Formato de instalador inválido.")
         return exe,expected
     except BaseException:
         shutil.rmtree(folder,ignore_errors=True)
@@ -152,7 +160,27 @@ def download(release, destination=None, fetch=None, progress=lambda done,total:N
 
 def handoff(exe, digest):
     """Use PowerShell outside the app/runtime, after the GUI and launcher exit."""
-    if os.name!="nt":raise RuntimeError("Atualização integrada disponível no Windows.")
+    if os.name!="nt":
+        import sys,zipfile
+        from core import hashfile,safe
+        from linux_support import state_dir
+        root=Path(__file__).resolve().parent
+        if root!=(state_dir().parent/"current").resolve():raise RuntimeError("Use a instalação oficial para atualizar.")
+        exe=Path(exe).resolve()
+        if hashfile(exe)!=digest:raise ValueError("SHA-256 divergente antes da instalação")
+        stage=Path(tempfile.mkdtemp(prefix="linux-stage-",dir=exe.parent))
+        with zipfile.ZipFile(exe) as z:
+            names=z.namelist()
+            if len(names)!=len(set(names)) or "install_linux.py" not in names:raise ValueError("Inventário instalador inválido")
+            if sum(i.file_size for i in z.infolist())>50*1024**2:raise ValueError("Pacote Linux excessivo")
+            for i in z.infolist():
+                n=safe(i.filename)
+                if i.is_dir() or i.flag_bits&1:raise ValueError("Entrada inválida")
+                p=stage/n;p.parent.mkdir(parents=True,exist_ok=True)
+                with z.open(i) as src,p.open("xb") as out:shutil.copyfileobj(src,out)
+        log=(state_dir()/"Atualizacao.log").open("ab")
+        try:return subprocess.Popen([sys._base_executable,str(stage/"install_linux.py"),"--wait-pid",str(os.getpid()),"--reopen"],cwd=stage,stdout=log,stderr=log,start_new_session=True)
+        finally:log.close()
     root=Path(__file__).resolve().parent
     installed=Path(os.environ["LOCALAPPDATA"])/"PDFTools"/"Evidence"
     if root!=installed.resolve():raise RuntimeError("Use o instalador oficial para atualizar esta cópia.")

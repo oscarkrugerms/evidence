@@ -113,4 +113,6 @@ def narrative(executive,events,warnings,html=False):
     package=executive.get("package")
     if package:
         sections.append(("5. Preservação dos arquivos originais",f"Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico {package['arquivo']}, cuja impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")+" A correspondência criptográfica entre o pacote eletrônico e o relatório permite identificar eventuais alterações posteriores à sua formalização."))
+    if executive.get("video"):
+        sections.append(("6. Gravação de tela","A gravação de tela da sessão encontra-se disponibilizada no arquivo eletrônico Gravacao.mp4, cuja impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")+" A gravação é derivada dos segmentos originais preservados."))
     return sections

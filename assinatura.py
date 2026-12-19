@@ -12,13 +12,18 @@ def ps(action, *args):
     if r.returncode:raise RuntimeError(r.stderr.strip() or r.stdout.strip() or "Falha na operação criptográfica.")
     return r.stdout.strip()
 def choose():
+    if os.name!="nt":
+        from linux_signing import choose
+        return choose()
     return ps("Selecionar")
 def sign(data,thumb):
+    if os.name!="nt":return thumb.sign(data)
     with tempfile.TemporaryDirectory() as td:
         a=Path(td)/"data.bin";b=Path(td)/"sig.p7s";a.write_bytes(data)
         ps("Assinar","-Entrada",a,"-Saida",b,"-Thumb",thumb)
         return b.read_bytes()
 def check(data,sig):
+    if os.name!="nt":return check_offline(data,sig)
     with tempfile.TemporaryDirectory() as td:
         a=Path(td)/"data.bin";b=Path(td)/"sig.p7s";a.write_bytes(data);b.write_bytes(sig)
         return json.loads(ps("Verificar","-Entrada",a,"-Saida",b))

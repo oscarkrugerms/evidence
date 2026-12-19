@@ -1,0 +1,43 @@
+name: Evidence Linux Mint (base Ubuntu 24.04)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '*.py'
+      - '*.txt'
+      - 'installer/**'
+      - 'tests/**'
+      - '.github/workflows/build-linux.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405
+        with:
+          python-version: '3.12'
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg openssl xvfb xauth libxcb-cursor0 libegl1 libgl1
+          python -m pip install -r requirements-linux.txt
+          python -m pip check
+      - name: Core and GUI regression
+        run: |
+          python -m unittest discover -s tests -v
+          QT_QPA_PLATFORM=offscreen python start_gui.py --smoke
+          QT_QPA_PLATFORM=offscreen python start_gui.py --verificador --smoke
+          xvfb-run -a python -m unittest discover -s tests -p test_evidence_v310.py -v
+      - run: python installer/build_linux.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Evidence-linux-x64
+          path: |
+            dist/Evidence-*-linux-x64.zip
+            dist/SHA256SUMS-linux.txt
+          if-no-files-found: error

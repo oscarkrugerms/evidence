@@ -3,20 +3,25 @@ import ctypes, os, shutil, subprocess, time, json
 from pathlib import Path
 def locate():
     env=Path(os.environ.get("LOCALAPPDATA","."))/"FFmpeg"
-    candidates=sorted(env.rglob("ffmpeg.exe")) if env.is_dir() else []
+    candidates=sorted(env.rglob("ffmpeg.exe")) if os.name=="nt" and env.is_dir() else []
     for p in candidates + ([Path(shutil.which("ffmpeg"))] if shutil.which("ffmpeg") else []):
         probe=p.with_name("ffprobe"+p.suffix)
         if p.is_file() and probe.is_file(): return p,probe
     raise RuntimeError("FFmpeg/FFprobe não encontrados. Verifique LOCALAPPDATA/FFmpeg.")
 def bounds():
-    if os.name!="nt": raise RuntimeError("Captura direta requer Windows")
+    if os.name!="nt":
+        from linux_support import bounds as xbounds
+        return xbounds()
     u=ctypes.windll.user32
     return tuple(u.GetSystemMetrics(i) for i in (76,77,78,79))
-def commands(ffmpeg,rect,seconds=15,fps=12):
+def commands(ffmpeg,rect,seconds=15,fps=12,platform_name=None):
     x,y,w,h=rect
-    return [str(ffmpeg),"-hide_banner","-loglevel","warning","-f","gdigrab","-framerate",str(fps),
-            "-draw_mouse","1","-offset_x",str(x),"-offset_y",str(y),"-video_size",f"{w}x{h}","-i","desktop",
-            "-an","-c:v","libx264","-preset","ultrafast","-crf","18","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2",
+    if (platform_name or os.name)=="nt":
+        source=["-f","gdigrab","-framerate",str(fps),"-draw_mouse","1","-offset_x",str(x),"-offset_y",str(y),"-video_size",f"{w}x{h}","-i","desktop"]
+    else:
+        from linux_support import display_name
+        source=["-f","x11grab","-framerate",str(fps),"-draw_mouse","1","-video_size",f"{w}x{h}","-i",display_name()+f"+{x},{y}"]
+    return [str(ffmpeg),"-hide_banner","-loglevel","warning",*source,"-an","-c:v","libx264","-preset","ultrafast","-crf","18","-vf","pad=ceil(iw/2)*2:ceil(ih/2)*2",
             "-pix_fmt","yuv420p","-g",str(seconds*fps),"-force_key_frames",f"expr:gte(t,n_forced*{seconds})",
             "-f","segment","-segment_time",str(seconds),"-reset_timestamps","1","-segment_format","matroska",
             "-n","Video/Segmento-%06d.mkv"]
@@ -58,7 +63,11 @@ class Recorder:
         self.s.event("gravacao_solicitada",comando=self.cmd,audio=False,segmentos_s=15)
         self.log=(self.s.root/"FFmpeg.log").open("xb")
         try:
-            self.proc=subprocess.Popen(self.cmd,cwd=self.s.root,stdin=subprocess.PIPE,stdout=self.log,stderr=self.log,
+            cmd=self.cmd
+            if os.name!="nt":
+                import sys
+                cmd=[sys.executable,str(Path(__file__).with_name("linux_support.py")),str(os.getpid()),*cmd]
+            self.proc=subprocess.Popen(cmd,cwd=self.s.root,stdin=subprocess.PIPE,stdout=self.log,stderr=self.log,
                                        creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
             if os.name=="nt": self.release=job_for(self.proc)
             self.s.event("gravacao_processo_iniciado",pid=self.proc.pid)

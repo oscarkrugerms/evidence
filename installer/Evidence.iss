@@ -1,5 +1,5 @@
 #ifndef AppVersion
-#define AppVersion "3.0.1"
+#define AppVersion "3.1.0"
 #endif
 [Setup]
 AppId=Evidence-oscarkrugerms

@@ -91,7 +91,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         return desc
     def metadata(x):
         e=x["event"];dd=e["dados"];dim=dd.get("dimensoes_px")
-        return ("Página web integral (Edge local)" if dd.get("origem")=="web_local" else "Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
+        return ("Página web integral (navegador local)" if dd.get("origem")=="web_local" else "Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
     def note_text(n):return f'Observação declarada ({n["time"]}): {n["text"]}'
     h=['''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de coleta</title><style>
     *{box-sizing:border-box}body{font:15px/1.55 'Segoe UI',Arial,sans-serif;color:#18354c;background:#edf1f4;margin:0}
@@ -114,6 +114,9 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
         h.append('</dl>')
     if executive:
+        for obj in (executive.get("package"),executive.get("video")):
+            if obj:
+                h.append(f'<p><strong>{E(obj["arquivo"])}</strong> · {E(obj["bytes"])} bytes<br>SHA-256: {E(obj["sha256"])}'+(f' · Duração: {E(obj["duracao_s"])} s' if obj.get("duracao_s") else "")+'</p>')
         for title,body in narrative(executive,s.events,warnings,html=True):h.append(f'<h2>{E(title)}</h2><p>{E(body)}</p>')
         h.append('<h2>Resultado da preservação</h2><div class="summary"><strong>Integridade dos registros conferida por SHA-256</strong><br>'+E(f'{executive["eventos"]} eventos conferidos · {executive["tsa_ok"]}/{executive["tsa_total"]} compromissos com carimbo RFC 3161 conferido · {executive["incorporadas"]} capturas originais incorporadas ao PDF')+'</div>')
         if executive['bitcoin']:h.append('<p>OpenTimestamps / Bitcoin: compromisso final conferido em duas fontes públicas.</p>')
@@ -189,9 +192,14 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
           table([[p("SHA-256","Small"),p("Eventos conferidos","Small"),p("Certificação temporal","Small")],
               [p("Arquivos e cadeia"),p(str(executive["eventos"])),p(f'{executive["tsa_ok"]}/{executive["tsa_total"]} compromissos RFC 3161 conferidos' if executive["tsa_ok"] else "Bitcoin conferido" if executive["bitcoin"] else "Sem carimbo externo conferido")]], [width/3]*3),
           p("1. Identificação da coleta","Section"),table([[p("Campo","Small"),p("Registro","Small")]]+[[p(k,"Small"),p(v)] for k,v in fields if k!="Estado"],[145,width-145])]
+        hashes=[]
+        for obj in (executive.get("package"),executive.get("video")):
+            if obj:
+                hashes.extend([p(obj["arquivo"]+" · "+str(obj["bytes"])+" bytes"+(" · "+str(obj["duracao_s"])+" s" if obj.get("duracao_s") else ""),"Small"),p("SHA-256: "+obj["sha256"],"Small")])
+        story[5:5]=hashes
         for title,body in narrative(executive,s.events,warnings):story.extend([p(title,"Section"),p(body)])
         story.extend([PageBreak(),p("Referências temporais e validação","Navy"),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
-          p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada na consulta Windows"),"Small"),
+          p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada nesta consulta; use ITI VALIDAR"),"Small"),
           *([p("FreeTSA: "+executive.get("crl_text","Revogação não consultada"),"Small")] if executive["tsa_ok"] else []),p("Capturas originais no PDF: "+str(executive["incorporadas"])+("; demais no dossiê: "+str(executive["externas"]) if executive["externas"] else ""),"Small"),
           p("Conferência independente","Section"),
           table([[qr(executive["links"][0][1]),p("ITI VALIDAR — acesse o endereço pelo QR Code e selecione o PDF digital assinado. O QR abre o portal institucional.\n"+executive["links"][0][1],"Small")]], [72,width-72])])
