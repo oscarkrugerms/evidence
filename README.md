@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11 x64 e Linux Mint 22.3 XFCE x64 (X11).
 
-**Versão atual:** 3.1.0 — candidata; homologação física Linux Mint pendente.
+**Versão atual:** 3.1.1 — candidata; homologação física Windows e Linux Mint pendente.
 
 ## Recursos
 
@@ -16,9 +16,20 @@ Aplicativo local para aquisição, preservação e documentação de evidências
 
 O programa não instala serviço residente, não exige assinatura mensal e não envia os arquivos de evidência aos servidores de ancoragem. O serviço público gratuito não possui SLA; a confirmação depende de terceiros e da blockchain. A verificação por APIs públicas não equivale à validação da rede por nó Bitcoin próprio. A assinatura digital e a ancoragem não autenticam, isoladamente, a origem do conteúdo exibido.
 
-## Novidades 3.1.0
+## Novidades 3.1.1
 
-- Um único ZIP de evidências com originais, relatório de coleta sem assinatura, manifesto e MP4 (se produzido). O PDF final assinado fica fora do ZIP e contém seu SHA-256 e o do MP4 avulso. O ZIP não é alterado após a assinatura.
+Versão candidata: testes físicos Windows e Linux Mint ainda pendentes.
+O ZIP inclui os comprovantes disponíveis antes de seu fechamento em `Certificacao/`;
+o próprio PDF assinado fica exclusivamente fora do ZIP. A referência SHA-256
+vincula os bytes exatos do ZIP. O MP4 permanece dentro do ZIP e na auditoria.
+MP4 recuperado é identificado como recuperação, sem afirmação de continuidade.
+
+A atualização automática exige manifesto Ed25519 e chave pública autenticada
+previamente. Até essa configuração, a interface oferece a página oficial de
+release para instalação manual. Veja [SECURITY.md](SECURITY.md).
+
+
+- Um único ZIP de evidências com originais, relatório de coleta sem assinatura, manifesto e MP4 (se produzido). O PDF final assinado fica fora do ZIP e contém seu SHA-256 e o do MP4 dentro do ZIP. O ZIP não é alterado após a assinatura.
 - SHA-256, tamanho e duração (vídeo) destacados no início do relatório.
 - Verificador independente aceita PDF assinado, ZIP de evidências e MP4 separados.
 - Linux Mint: X11, PySide6, FFmpeg, atalhos globais, Chromium isolado, A1 por PKCS#12, instalação por usuário e atualizações verificadas. A3 continua no Windows; não é suportado no Linux. Wayland e outras distribuições não homologados.
@@ -27,7 +38,7 @@ O programa não instala serviço residente, não exige assinatura mensal e não 
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 e Linux Mint XFCE x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.1.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.1.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
 - **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e, nas versões antigas, o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
@@ -108,18 +119,18 @@ A emissão assinada apresenta declaração institucional antes da linha do tempo
 
 ### Emissão e organização (2.6.2)
 
-Com FreeTSA e assinatura habilitadas, o encerramento preserva a coleta, solicita o certificado e emite PDF e ZIP sem abrir a Central. Cancelamento ou indisponibilidade mantém a sessão recuperável para emissão posterior. A pasta principal contém Relatorio-assinado.pdf, o ZIP exclusivo e MP4 se escolhido; HTML e relatórios originais ficam na auditoria. Cópias provisórias antigas só são removidas se idênticas às preservadas. PDFs anteriores não são reescritos. A CRL aceita CRLF/LF equivalentes sem relaxar a verificação criptográfica. MP4 reúne segmentos MKV sem recodificar, preservando os originais.
+Com FreeTSA e assinatura habilitadas, o encerramento preserva a coleta, solicita o certificado e emite PDF e ZIP sem abrir a Central. Cancelamento ou indisponibilidade mantém a sessão recuperável para emissão posterior. A pasta principal contém Relatorio-assinado.pdf, o ZIP exclusivo (MP4 dentro do ZIP); HTML e relatórios originais ficam na auditoria. Cópias provisórias antigas só são removidas se idênticas às preservadas. PDFs anteriores não são reescritos. A CRL aceita CRLF/LF equivalentes sem relaxar a verificação criptográfica. MP4 reúne segmentos MKV sem recodificar, preservando os originais.
 
 ### Vídeo obrigatório (2.6.3)
 
-Gravações contínuas e sessões híbridas sempre tentam gerar o MP4 ao encerrar normalmente. Não há opção para desabilitar. Capturas estáticas não geram vídeo. Os segmentos MKV originais permanecem na auditoria; o MP4 validado é publicado na raiz e incluído no ZIP. Se o remux não for confiável, a falha é registrada e exibida; não se publica um vídeo incompleto como válido. Sessões anteriores não são modificadas.
+Gravações contínuas e sessões híbridas sempre tentam gerar o MP4 ao encerrar normalmente. Não há opção para desabilitar. Capturas estáticas não geram vídeo. Os segmentos MKV originais permanecem na auditoria; o MP4 validado é incluído no ZIP, sem cópia automática na raiz. Se o remux não for confiável, a falha é registrada e exibida; não se publica um vídeo incompleto como válido. Sessões anteriores não são modificadas.
 
 ## Novidades da 3.0.0
 
 - Sessões web e botão Web nas modalidades locais: captura pública FreeTSA por API, captura integral Edge local em perfil isolado, importação conservadora HTML/WACZ (SingleFile/Webrecorder).
 - Registro HTTP/TLS explícito e redirecionamentos da navegação principal; preservação de PDFs remotos, certificados e artefatos web sem reescrita. Verificação criptográfica conservadora, com reconhecimento de CMS e tokens RFC3161; serviço remoto real precisa de homologação.
 - Marcos de cinco minutos, além de início, fim e capturas limitadas por intervalo; relatório de desvios do relógio local.
-- OCSP assinado quando disponível, complemento à CRL. Verificador independente no menu Iniciar, também com `Verificador-Evidence.cmd`, conferindo PDF/ZIP/MP4 e exportando relatório HTML.
+- OCSP assinado quando disponível, complemento à CRL. Verificador independente no menu Iniciar, também com `Verificador-Evidence.cmd`, conferindo PDF/ZIP/MP4 e exportando relatório HTML ou PDF.
 - Diagnóstico de dependências, interface principal e verificador com opção de rótulos em inglês, guia bilíngue. Relatórios e parte das mensagens continuam em português.
 - Site estático em docs/index.html (a publicação pelo GitHub Pages depende de habilitar Pages).
 
@@ -138,14 +149,14 @@ sudo apt update
 sudo apt install -y python3 python3-venv ffmpeg openssl unzip curl libxcb-cursor0 libegl1 libgl1 xdg-user-dirs
 ```
 
-Na pasta de download, obtenha **Evidence-3.1.0-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
+Na pasta de download, obtenha **Evidence-3.1.1-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
 
 ```bash
 sha256sum -c SHA256SUMS-linux.txt
 # prossiga somente se OK:
-mkdir -p evidence-3.1.0-install
-unzip Evidence-3.1.0-linux-x64.zip -d evidence-3.1.0-install
-cd evidence-3.1.0-install
+mkdir -p evidence-3.1.1-install
+unzip Evidence-3.1.1-linux-x64.zip -d evidence-3.1.1-install
+cd evidence-3.1.1-install
 python3 install_linux.py
 ```
 

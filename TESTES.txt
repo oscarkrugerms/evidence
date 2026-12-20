@@ -1,3 +1,15 @@
+Evidence 3.1.1 — candidata; regressão local Linux
+106 testes: 103 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
+EVD-01 recuperação com CMS e TSA sintéticos reais; não afirma continuidade do MP4.
+EVD-02/04 ZIP único com provas prévias, MP4 interno e PDF assinado externo.
+EVD-03 nomes ambíguos/reservados; EVD-05 verificador e PDF de conferência.
+EVD-06 teste do proxy local com endereço privado e DNS variável (sem tráfego externo).
+EVD-07 Ed25519 real, assinatura inválida e ausência de chave rejeitadas.
+EVD-08 proteção e desinstalação de atalhos de terceiros em pasta temporária.
+Pacote Linux construído, ZIP e SHA-256 conferidos. CI e homologação física pendentes.
+Chave oficial de atualização e Authenticode ainda não provisionados.
+Não publicar como estável antes da homologação física.
+
 Evidence 3.1.0 — regressão local Linux
 93 testes: 90 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
 CMS CAdES assinado com PFX sintético real (senha incorreta e conteúdo adulterado rejeitados).

@@ -60,7 +60,7 @@ def present(root,seal=None):
         result.append(put(folder/"Relatorio.pdf",source=root/"Relatorio.pdf"))
     # The canonical HTML remains within the immutable audit dossier.
     video=root/"Video"/"Gravacao-consolidada.mp4"
-    if video.is_file():result.append(put(folder/"Gravacao.mp4",source=video))
+    # MP4 stays in the canonical dossier and its evidence ZIP.
     return result
 
 def verify_presentation(path):
@@ -95,7 +95,7 @@ def verify_presentation(path):
         checks.append(f.name)
     if not any(re.fullmatch(r"Relatorio(?:-definitivo-assinado|-imediato-assinado|-assinado)?(?: \(\d+\))?\.pdf",n) for n in checks):raise ValueError("Cópia PDF principal ausente.")
     # Legacy outer HTML copies are checked if present, but no longer required.
-    if (root/"Video"/"Gravacao-consolidada.mp4").is_file() and not any(re.fullmatch(r"Gravacao(?: \(\d+\))?\.mp4",n) for n in checks):raise ValueError("Cópia MP4 principal ausente.")
+
     return base+"\nCópias de apresentação conferidas: "+(", ".join(checks) or "nenhuma")+".\nAssinatura e OTS exigem verificação específica do selo."
 
 

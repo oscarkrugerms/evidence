@@ -233,26 +233,20 @@ def full_page(url):
     public_url(url)
     try:from playwright.sync_api import sync_playwright
     except ImportError as exc:raise RuntimeError("Playwright indisponível; instale a distribuição oficial.") from exc
-    with sync_playwright() as p:
+    from web_proxy import pinned_proxy
+    with pinned_proxy() as proxy, sync_playwright() as p:
         import os
-        browser=p.chromium.launch(**({"channel":"msedge"} if os.name=="nt" else {}),headless=True,chromium_sandbox=True)
+        browser=p.chromium.launch(**({"channel":"msedge"} if os.name=="nt" else {}),headless=True,chromium_sandbox=True,proxy={"server":proxy,"bypass":"<-loopback>"},args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp","--disable-background-networking"])
         try:
             context=browser.new_context(viewport={"width":1365,"height":900},device_scale_factor=1,accept_downloads=False,service_workers="block")
             # Do not load local protocols or obviously private destinations. The
             # browser profile is fresh and has no cookies from the user.
-            checked={}
             def route_handler(route):
-                address=route.request.url
                 try:
+                    address=route.request.url
                     parsed=urlsplit(address)
                     if parsed.scheme in ("data","blob"):route.continue_();return
-                    if parsed.scheme!="https":route.abort();return
-                    host=parsed.hostname
-                    if host not in checked:
-                        if len(checked)>=64:route.abort();return
-                        try:public_url("https://"+host);checked[host]=True
-                        except Exception:checked[host]=False
-                    if not checked[host]:route.abort();return
+                    public_url(address,resolve=False)
                     route.continue_()
                 except Exception:route.abort()
             context.route("**/*",route_handler)

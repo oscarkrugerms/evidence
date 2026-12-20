@@ -1,3 +1,14 @@
+# Evidence 3.1.1 — candidata (homologação física pendente)
+
+- EVD-01: emissão de sessão recuperada sem alegar continuidade do MP4.
+- EVD-02/04: MP4 e provas prévias no ZIP; PDF assinado externo, sem cópia avulsa automática.
+- EVD-03: colisões de nomes e nomes reservados rejeitados.
+- EVD-05: verificador resume resultado, confere MP4 interno e exporta PDF.
+- EVD-06: proxy HTTPS com resolução pública fixada por conexão.
+- EVD-07: assinatura Ed25519 do manifesto; atualização automática exige chave confiável.
+- EVD-08: atalhos Linux de propriedade reconhecida; preservação dos desconhecidos.
+- EVD-09: documentação atualizada. Não promover a estável antes dos testes físicos.
+
 # Evidence 3.1.0 — candidata Windows e Linux Mint
 
 - Publicação simplificada: um ZIP de evidências fechado antes da assinatura (com relatório de coleta sem assinatura e MP4), PDF final assinado separado e MP4 avulso.
