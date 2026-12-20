@@ -80,7 +80,7 @@ def dialog(parent=None, embedded=False):
                 if args[0]:result=verify_all(*args[:3],online=net)
                 else:
                     path=Path(args[3] or args[1])
-                    result={"verificacao_local":dossier.verify_bundle(path) if dossier.valid_name(path.name) and path.is_file() else organized.verify_presentation(path) if path.is_dir() else verify(path)}
+                    result={"verificacao_local":dossier.verify_bundle(path,online=net) if dossier.valid_name(path.name) and path.is_file() else organized.verify_presentation(path) if path.is_dir() else verify(path)}
                 if identity(args)!=stamp:raise ValueError("Arquivos alterados durante a conferência.")
                 result["entradas_verificadas"]={k:Path(v).name for k,v in zip(files,args) if v}
                 state["result"]=result;state["identity"]=stamp
@@ -93,7 +93,7 @@ def dialog(parent=None, embedded=False):
         if state["scope"]!=revision:invalidate();return
         if "result" in state:
             result=state["result"];status.setText(tr("Conferência concluída. Confira o alcance de cada validação abaixo."))
-            summary.setText(str(result["verificacao_local"]) if "verificacao_local" in result else verification_summary(result))
+            summary.setText(verification_summary(result))
             details.setPlainText(json.dumps(result,ensure_ascii=False,indent=2))
             # Directory trees may change without parent timestamps changing: do not export stale folder results.
             save.setEnabled(not bool(inputs()[3]));pdfsave.setEnabled(not bool(inputs()[3]))

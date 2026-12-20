@@ -608,8 +608,16 @@ def gui(smoke=False, test_hook=None):
             return state["result"]
         def end(self,confirm=True):
             if not self.s or self.busy or self.web_active:return
-            if confirm and QMessageBox.question(self.bar if self.bar.isVisible() else self,tr("Encerrar sessão"),tr("Encerrar a coleta e preparar os arquivos?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
-            self.busy=True;self.timer.stop();self.bar.hide();self.hot.close();self.show();self.status.setText("Finalizando mídias e relatórios…");QApplication.processEvents()
+            # QMessageBox runs a nested event loop: reserve the session before
+            # showing it, so native hotkeys cannot start a competing operation.
+            self.busy=True
+            confirmed=False
+            try:
+                confirmed=not confirm or QMessageBox.question(self.bar if self.bar.isVisible() else self,tr("Encerrar sessão"),tr("Encerrar a coleta e preparar os arquivos?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)==QMessageBox.StandardButton.Yes
+            finally:
+                if not confirmed:self.busy=False
+            if not confirmed:return
+            self.timer.stop();self.bar.hide();self.hot.close();self.show();self.status.setText("Finalizando mídias e relatórios…");QApplication.processEvents()
             s=self.s
             try:
                 if self.rec and self.rec.proc and not self.rec.closed:self.rec.stop()

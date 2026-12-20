@@ -78,6 +78,80 @@ def exercise(w):
         traceback.print_exc();QApplication.instance().exit(1)
 raise SystemExit(evidence_gui.gui(True,exercise))
 """)
+    def test_finish_confirmation_blocks_reentry_and_releases_on_cancel(self):
+        self.run_qt("""
+from PySide6.QtWidgets import QApplication,QMessageBox,QDialog
+from PySide6.QtTest import QTest
+from PySide6.QtCore import QTimer
+from pathlib import Path
+from core import Session,verify
+import evidence_gui,os,traceback
+def exercise(w):
+    try:
+        w.profile.setCurrentIndex(1)
+        s=Session.create(Path(os.environ['EVIDENCE_UI_TEST_ROOT']),'prints','UI','Teste','',None,organized=True)
+        w.s=s
+        w.set_active(True)
+        calls=[]
+        def question(*a,**kw):
+            calls.append(1)
+            if len(calls)==1:
+                # Simulate another native hotkey during the modal event loop.
+                w.hot.dispatch(4)
+                QTest.qWait(30)
+                assert len(calls)==1
+                assert w.s is s and w.busy
+            return QMessageBox.StandardButton.No
+        QMessageBox.question=question
+        w.end()
+        assert not w.busy and w.s is s and len(calls)==1
+        def bad_question(*a,**kw):raise RuntimeError('dialog error')
+        QMessageBox.question=bad_question
+        try:w.end()
+        except RuntimeError:pass
+        else:raise AssertionError('expected dialog error')
+        assert not w.busy and w.s is s
+        QMessageBox.question=lambda *a,**kw:QMessageBox.StandardButton.Yes
+        QDialog.exec=lambda self:0
+        w.error=lambda e: (_ for _ in ()).throw(e)
+        w.end()
+        assert w.s is None and not w.busy
+        assert [e['tipo'] for e in s.events].count('encerramento')==1
+        assert 'OK' in verify(s.root)
+        QApplication.instance().exit(0)
+    except BaseException:
+        traceback.print_exc();QApplication.instance().exit(1)
+raise SystemExit(evidence_gui.gui(True,exercise))
+""")
+    def test_local_and_transport_zip_pdf_summaries(self):
+        from core import Session,manifest,export_zip,verify
+        from pypdf import PdfReader
+        import audit
+        with tempfile.TemporaryDirectory() as td:
+            root=Path(td)/"root";root.mkdir()
+            (root/"original.txt").write_bytes(b"original")
+            manifest(root)
+            archive=export_zip(root,Path(td)/"Evidencias.zip")
+            local={"verificacao_local":verify(archive)}
+            summary=audit.verification_summary(local)
+            self.assertIn("integridade relativa ao manifesto",summary)
+            self.assertIn("não conferida nesta modalidade",summary)
+            self.assertNotIn("Manifesto e cadeia: não conferidos",summary)
+            # A legacy transport archive returns verify_all's structured results.
+            transport={"verificacao_local":{"assinatura":{"assinatura_criptografica":True},
+                "manifesto_e_cadeia_incorporados":True,"arquivos_originais":"OK: mídia conferida",
+                "mp4":"SHA-256 conferido","rfc3161_coleta":{"estado":"verificado_rfc3161"},
+                "dossie_transporte":"Componentes conferidos; o ZIP externo não é objeto da própria assinatura."}}
+            for result,expected in ((local,"integridade relativa ao manifesto"),(transport,"Assinatura criptográfica: conferida")):
+                with self.subTest(result=result):
+                    pdf=audit.export_verification_pdf(result,td)
+                    first=PdfReader(pdf).pages[0].extract_text()
+                    self.assertIn(expected,first)
+                    self.assertNotIn("Manifesto e cadeia: não conferidos",first)
+                    if result is transport:
+                        self.assertIn("Originais: OK: mídia conferida",first)
+                        self.assertIn("ZIP externo não é objeto da própria assinatura",first)
+                    else:self.assertIn("Assinatura criptográfica: não conferida nesta modalidade",first)
     def test_verifier_invalidates_after_change(self):
         self.run_qt("""
 from PySide6.QtWidgets import QApplication,QLineEdit,QPushButton,QCheckBox

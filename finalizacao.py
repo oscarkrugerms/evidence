@@ -369,7 +369,7 @@ def finalize(root,thumb,online=True,mode="imediato"):
                 executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP)","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
             else:
                 # Recovery proves the bytes found, not continuity or origin of the remux.
-                executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (recuperado; continuidade não confirmada)","bytes":video.stat().st_size,"sha256":hashfile(video),"duracao_s":None}
+                executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP; recuperado; derivação e continuidade não confirmadas)","bytes":video.stat().st_size,"sha256":hashfile(video),"duracao_s":None}
         build_pdf(root,unsigned,attachments,results,cert,sig,commit,mode,prior,executive,html_path)
         signed=assinatura.sign_pdf(unsigned,lambda b:assinatura.sign(b,thumb))
         a,b=assinatura.pdf_parts(signed);check=assinatura.check(a,b)
