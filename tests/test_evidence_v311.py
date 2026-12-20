@@ -46,6 +46,35 @@ class Presentation(unittest.TestCase):
                 foreign.unlink()
                 self.assertIn("OK",organized.verify_presentation(out))
             finally:s.close()
+    def test_recovered_video_narrative_pdf_and_html(self):
+        import editorial
+        from pypdf import PdfReader
+        with tempfile.TemporaryDirectory() as td:
+            for recovered in (True,False):
+                with self.subTest(recovered=recovered):
+                    s=Session.create(td,"video","Test","Test","",[0,0,100,100],organized=True)
+                    try:
+                        name="Video/Gravacao-consolidada.mp4"
+                        video=s.root/name;video.write_bytes(b"synthetic")
+                        s.register(name,"artefato_recuperado" if recovered else "video_derivado",duracao_s=1)
+                        s.event("encerramento");publish(s)
+                        result=editorial.summary(s.events,{},{"subject":"CN=Teste"},[],[],"imediato")
+                        result["package"]={"arquivo":"Evidencias.zip","sha256":digest(b"zip"),"bytes":3}
+                        result["video"]={"arquivo":name+" (no ZIP)","sha256":digest(b"synthetic"),"bytes":9,"duracao_s":None if recovered else 1}
+                        pdf=Path(td)/("out-"+str(recovered)+".pdf")
+                        html=pdf.with_suffix(".html")
+                        publish(s,pdf_only=pdf,final_fields=[("Teste","OK")],emission_mode="imediato",executive=result,html_path=html)
+                        for body in (" ".join(" ".join(p.extract_text() for p in PdfReader(pdf).pages).split())," ".join(html.read_text(encoding="utf-8").split())):
+                            self.assertIn(name,body)
+                            self.assertIn("interior do pacote eletrônico Evidencias.zip",body)
+                            self.assertNotIn("arquivo eletrônico Gravacao.mp4",body)
+                            if recovered:
+                                self.assertIn("O arquivo foi recuperado",body)
+                                self.assertIn("não foram confirmadas",body)
+                                self.assertNotIn("A derivação do vídeo a partir dos segmentos originais está registrada",body)
+                            else:
+                                self.assertIn("A derivação do vídeo a partir dos segmentos originais está registrada",body)
+                    finally:s.close()
     def test_mp4_in_zip_and_pdf_export(self):
         from pypdf import PdfWriter,PdfReader
         with tempfile.TemporaryDirectory() as td:
