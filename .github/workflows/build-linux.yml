@@ -2,7 +2,7 @@ name: Evidence Linux Mint (base Ubuntu 24.04)
 on:
   workflow_dispatch:
   push:
-    branches: [main, candidate/3.1.1, candidate/3.2.0]
+    branches: [main, candidate/3.1.1, candidate/3.2.0, candidate/3.2.1]
     paths:
       - '*.py'
       - '*.txt'

@@ -1,3 +1,11 @@
+Evidence 3.2.1 — candidata; regressão local Linux (Qt offscreen)
+116 testes: 113 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
+Quatro regressões adicionais: destino inválido e válido; Central/Verificador em
+580 x 480 e português com preferência legada; acesso ao ZIP e MP4 canônico;
+paginação de relatório executivo. Núcleo criptográfico preservado.
+CI e homologação física pendentes. Chave oficial de atualização não provisionada.
+Não publicar como estável.
+
 Evidence 3.1.1 — candidata; regressão local Linux
 106 testes: 103 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
 EVD-01 recuperação com CMS e TSA sintéticos reais; não afirma continuidade do MP4.

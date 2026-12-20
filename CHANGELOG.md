@@ -1,3 +1,13 @@
+## 3.2.1 — candidata
+
+- EVD-10: destino absoluto existente obrigatório antes de iniciar a coleta.
+- EVD-11/12: Central e Verificador com rolagem e controles utilizáveis em janelas menores.
+- EVD-13: títulos unidos ao corpo do relatório; remoção de quebra de página forçada na narrativa.
+- EVD-14: acesso ao ZIP local e MP4 da auditoria no encerramento, sem cópias adicionais.
+- EVD-15: interface em português brasileiro, preferências antigas de inglês ignoradas.
+- EVD-16: documentação de atualização autenticada alinhada ao comportamento real. Chave oficial ainda depende de provisionamento independente pelo mantenedor.
+- Homologação física pendente; não publicar como estável.
+
 ## 3.2.0 — candidata
 
 - Nova organização da interface, perfis e temas.

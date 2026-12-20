@@ -94,6 +94,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         return ("Página web integral (navegador local)" if dd.get("origem")=="web_local" else "Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
     def note_text(n):return f'Observação declarada ({n["time"]}): {n["text"]}'
     h=['''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de coleta</title><style>
+h2,h3{break-after:avoid;page-break-after:avoid}
     *{box-sizing:border-box}body{font:15px/1.55 'Segoe UI',Arial,sans-serif;color:#18354c;background:#edf1f4;margin:0}
     main{max-width:960px;margin:26px auto;background:white;padding:42px}header{background:#18354c;color:white;border-top:5px solid #a66a42;padding:25px 30px}h1{font-size:27px;line-height:1.2;margin:0}header p{margin-bottom:0;color:#dce7ef}
     h2{font-size:19px;border-bottom:1px solid #a66a42;padding-bottom:7px;margin-top:28px}h3{font-size:16px}
@@ -168,7 +169,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     elif pdf_only is None:atomic(root/"Relatorio.html","".join(h).encode())
     styles=getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=24,leading=29,textColor=colors.HexColor(NAVY),spaceAfter=12))
-    styles.add(ParagraphStyle(name="Section",fontName="Helvetica-Bold",fontSize=13,leading=16,textColor=colors.HexColor(COPPER),spaceBefore=8,spaceAfter=5))
+    styles.add(ParagraphStyle(name="Section",fontName="Helvetica-Bold",fontSize=13,leading=16,textColor=colors.HexColor(COPPER),spaceBefore=8,spaceAfter=5,keepWithNext=True))
     styles.add(ParagraphStyle(name="Small",fontName="Helvetica",fontSize=8.5,leading=11,textColor=colors.HexColor(NAVY),wordWrap="CJK"))
     styles.add(ParagraphStyle(name="Note",fontName="Helvetica",fontSize=10,leading=14,backColor=colors.HexColor("#fbf3eb"),borderPadding=8,spaceBefore=10,spaceAfter=10,wordWrap="CJK"))
     styles["BodyText"].fontSize=10;styles["BodyText"].leading=14;styles["BodyText"].wordWrap="CJK"
@@ -198,7 +199,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
                 hashes.extend([p(obj["arquivo"]+" · "+str(obj["bytes"])+" bytes"+(" · "+str(obj["duracao_s"])+" s" if obj.get("duracao_s") else ""),"Small"),p("SHA-256: "+obj["sha256"],"Small")])
         story[5:5]=hashes
         for title,body in narrative(executive,s.events,warnings):story.extend([p(title,"Section"),p(body)])
-        story.extend([PageBreak(),p("Referências temporais e validação","Navy"),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
+        story.extend([p("Referências temporais e validação","Section"),p(f"{len(selected)} de {len(images)} capturas destacadas; {len(videos)} segmentos de vídeo; {len(warnings)} ocorrências."),
           p("Cadeia do certificado: "+("validada na consulta Windows" if executive["cadeia"] else "não confirmada nesta consulta; use ITI VALIDAR"),"Small"),
           *([p("FreeTSA: "+executive.get("crl_text","Revogação não consultada"),"Small")] if executive["tsa_ok"] else []),p("Capturas originais no PDF: "+str(executive["incorporadas"])+("; demais no dossiê: "+str(executive["externas"]) if executive["externas"] else ""),"Small"),
           p("Conferência independente","Section"),

@@ -3,9 +3,8 @@ from pathlib import Path
 from core import VERSION, Session, verify, export_zip, atomic, now, Lock
 import organized
 def cli():
-    p=argparse.ArgumentParser();p.add_argument("--version",action="version",version=VERSION);p.add_argument("--verify",type=Path);p.add_argument("--smoke",action="store_true");p.add_argument("--verificador",action="store_true");p.add_argument("--lang",choices=["pt","en"])
+    p=argparse.ArgumentParser();p.add_argument("--version",action="version",version=VERSION);p.add_argument("--verify",type=Path);p.add_argument("--smoke",action="store_true");p.add_argument("--verificador",action="store_true");p.add_argument("--lang",choices=["pt","en"],help=argparse.SUPPRESS)
     a=p.parse_args()
-    if a.lang:os.environ["EVIDENCE_LANG"]=a.lang
     if a.verificador:
         from verifier_gui import main
         return main(a.smoke)
@@ -21,7 +20,7 @@ def gui(smoke=False, test_hook=None):
     from PySide6.QtCore import Qt,QTimer,QRect,QPoint,QAbstractNativeEventFilter,QEventLoop
     from PySide6.QtGui import QPixmap,QImage,QPainter,QPen,QColor,QIcon
     from PySide6.QtWidgets import (QApplication,QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,
-       QComboBox,QPushButton,QFileDialog,QMessageBox,QInputDialog,QListWidget,QFormLayout,QFrame,QCheckBox,QListWidgetItem,QDialogButtonBox,QProgressDialog,QScrollArea,QStackedWidget,QButtonGroup,QToolButton,QSystemTrayIcon,QMenu,QStyle)
+       QComboBox,QPushButton,QFileDialog,QMessageBox,QInputDialog,QListWidget,QFormLayout,QFrame,QCheckBox,QListWidgetItem,QDialogButtonBox,QProgressDialog,QScrollArea,QStackedWidget,QButtonGroup,QToolButton,QSystemTrayIcon,QMenu,QStyle,QGridLayout,QLayout)
     from PIL import ImageGrab
     from recording import bounds,Recorder,locate,requires_mp4,finalize_video
     from presentation import captures,acquisition,br
@@ -39,10 +38,9 @@ def gui(smoke=False, test_hook=None):
     config=state_dir()/"preferences-v2.json"
     try:prefs=json.loads(config.read_text(encoding="utf-8"))
     except Exception:prefs={}
-    from language import tr,apply
+    from language import tr,apply,configure
     from ui_theme import theme,open_local
     import shutil
-    os.environ.setdefault("EVIDENCE_LANG",prefs.get("language","pt"))
     class Region(QDialog):
         def __init__(self,image):
             super().__init__();self.setWindowTitle(tr("Selecionar região"))
@@ -219,7 +217,7 @@ def gui(smoke=False, test_hook=None):
             self.sealbtn=button("Central de sessões",lambda:self.navigate(1))
             self.oldseal=button("Selagem avulsa / anterior",self.seal_dialog)
             self.updatebtn=button("Verificar atualizações",self.check_updates)
-            for b in (self.recoverbtn,self.oldseal,self.updatebtn,button("Diagnóstico / dependências",self.diagnostics),button("Português / English",self.language)):sl.addWidget(b)
+            for b in (self.recoverbtn,self.oldseal,self.updatebtn,button("Diagnóstico / dependências",self.diagnostics)):sl.addWidget(b)
             self.history=QListWidget();self.history.setAccessibleName(tr("Eventos da última sessão"));sl.addWidget(QLabel(tr("Eventos da última sessão")));sl.addWidget(self.history,1)
             self.pages.addWidget(settings)
             self.tray=None
@@ -235,7 +233,8 @@ def gui(smoke=False, test_hook=None):
             if index==1:
                 while self.sessionlayout.count():
                     item=self.sessionlayout.takeAt(0)
-                    if item.widget():item.widget().deleteLater()
+                    if item.widget():
+                        item.widget().hide();item.widget().setParent(None);item.widget().deleteLater()
                 self.sessionlayout.addWidget(self.central(embedded=True))
             self.nav.button(index).setChecked(True);self.pages.setCurrentIndex(index)
         def select_profile(self,index):
@@ -268,22 +267,11 @@ def gui(smoke=False, test_hook=None):
             for b in self.nav.buttons():b.setEnabled(not active)
             self.restorebtn.setVisible(active)
             if self.tray:self.tray.setVisible(active)
-        def language(self):
-            if self.s or self.update_active:return
-            choice,ok=QInputDialog.getItem(self,"Language / Idioma","Interface / Language",["Português","English"],0,False)
-            if not ok:return
-            lang="en" if choice=="English" else "pt"
-            if lang==os.environ.get("EVIDENCE_LANG"):return
-            settings={}
-            try:settings=json.loads(config.read_text(encoding="utf-8"))
-            except Exception:pass
-            settings["language"]=lang;atomic(config,json.dumps(settings,ensure_ascii=False).encode())
-            QMessageBox.information(self,"Evidence","Reabra o Evidence para aplicar o idioma. / Reopen Evidence to apply the language.")
         def diagnostics(self):
             from diagnostics import check
             state=check();dlg=QDialog(self);dlg.resize(750,440);dlg.setWindowTitle("Evidence — Diagnóstico")
             l=QVBoxLayout(dlg);details=QPlainTextEdit(json.dumps(state,ensure_ascii=False,indent=2));details.setReadOnly(True);l.addWidget(details)
-            l.addWidget(button("Fechar / Close",dlg.accept));dlg.exec()
+            l.addWidget(button("Fechar",dlg.accept));dlg.exec()
         def check_updates(self,automatic=False):
             if self.s or self.update_active or (automatic and (QApplication.activeModalWidget() or self.pages.currentIndex()!=0)):return
             import updates
@@ -373,13 +361,15 @@ def gui(smoke=False, test_hook=None):
             if self.s or self.update_active:return
             mode=self.mode.currentData()
             try:
-                rect=bounds() if mode!="web" else None; dest=Path(self.dest.text())
+                raw=self.dest.text().strip()
+                dest=Path(raw)
+                if not raw or not dest.is_absolute() or not dest.is_dir():raise ValueError("Selecione uma pasta de destino existente (caminho absoluto).")
+                rect=bounds() if mode!="web" else None
                 if requires_mp4(mode):locate()
-                if not dest.is_dir():raise ValueError("Selecione uma pasta de destino existente.")
                 if not self.operator.text().strip():raise ValueError("Informe o responsável.")
                 if QMessageBox.question(self,"Confirmar coleta","Iniciar sessão de páginas web? Nenhuma URL será enviada sem confirmação." if mode=="web" else "A sessão pode captar informações de todos os monitores. Iniciar agora?")!=QMessageBox.StandardButton.Yes:return
                 if mode!="web":self.hot.register()
-                atomic(config,json.dumps({**prefs,"theme":self.themeselect.currentData(),"language":os.environ.get("EVIDENCE_LANG","pt"),"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
+                atomic(config,json.dumps({**prefs,"theme":self.themeselect.currentData(),"language":"pt","operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
                 self.s=Session.create(dest,mode,self.case.text(),self.operator.text(),self.desc.toPlainText(),rect,organized=True)
                 remember(self.s.root);self.set_active(True)
                 if self.tsa.isChecked() or self.ots.isChecked() or self.ntp.isChecked():
@@ -629,7 +619,7 @@ def gui(smoke=False, test_hook=None):
                     if n not in s.registered() and n not in (".lock","Eventos.jsonl"):s.register(n,"artefato_recuperado",observacao="Arquivo sem evento anterior")
                 s.event("selagem_planejada",assinatura=self.sign.isChecked(),ots=self.ots.isChecked(),ntp=self.ntp.isChecked(),rfc3161=self.tsa.isChecked())
                 s.event("encerramento")
-                extra="";seal=None
+                extra="";seal=None;signed_emission=False
                 if video_result["estado"]=="falha":
                     extra+="\nATENÇÃO: MP4 não gerado. Segmentos originais preservados na auditoria. Motivo: "+video_result["motivo"]
                 elif video_result["estado"]=="gerado":
@@ -644,16 +634,21 @@ def gui(smoke=False, test_hook=None):
                 try:
                     self.status.setText("Coleta preservada. Preparando certificação e emissão…");QApplication.processEvents()
                     result=finalizacao.after_collection(s.root,self.tsa.isChecked(),self.ots.isChecked(),self.sign.isChecked(),assinatura.choose,lambda fn:self.run_job(self,fn))
-                    if result["estado"]=="emitido":extra+="\nPDF assinado e ZIP emitidos: "+str(result["pdf"])
+                    if result["estado"]=="emitido":
+                        signed_emission=True;extra+="\nPDF assinado e ZIP emitidos: "+str(result["pdf"])
                     elif result["estado"]=="adiado":extra+="\nAssinatura adiada. Emita posteriormente na Central de sessões."
                     elif self.tsa.isChecked() or self.ots.isChecked():extra+="\nColeta preservada. Emissão posterior disponível na Central."
                     elif self.sign.isChecked():extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível."
                 except Exception as e:extra+="\nColeta preservada. Emissão pendente; tente novamente na Central: "+str(e)
                 folder=organized.outer(s.root) or s.root
                 self.status.setText(status+"\n"+str(folder)+extra)
-                resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)))
+                resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setTextFormat(Qt.TextFormat.PlainText);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)))
                 for artifact in sorted(folder.glob("*.pdf"))+sorted(folder.glob("Evidencias*.zip")):
                     rl.addWidget(button(artifact.name,lambda p=artifact:open_local(p)))
+                if not signed_emission and z.is_file():rl.addWidget(button("Abrir ZIP da coleta (local)",lambda:open_local(z)))
+                if video_result["estado"]=="gerado":
+                    mp4=s.root/video_result["arquivo"]
+                    if mp4.is_file():rl.addWidget(button("Abrir MP4 (auditoria)",lambda:open_local(mp4)))
                 rl.addWidget(button("Fechar",resultdlg.accept));resultdlg.exec()
             except Exception as e:
                 self.status.setText("Sessão não publicada integralmente. Use Recuperar ou Verificar: "+str(s.root));self.error(e)
@@ -678,12 +673,13 @@ def gui(smoke=False, test_hook=None):
                 if s:s.close()
         def central(self,embedded=False):
             dlg=QWidget(self) if embedded else QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(900,600)
-            layout=QVBoxLayout(dlg)
+            outer=QVBoxLayout(dlg);scroll=QScrollArea();scroll.setWidgetResizable(True);outer.addWidget(scroll)
+            content=QWidget();scroll.setWidget(content);layout=QVBoxLayout(content);layout.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
             label=QLabel("Selecione uma sessão. FreeTSA permite emissão assinada sem Bitcoin. A blockchain é opcional.");label.setWordWrap(True);layout.addWidget(label)
             search=QLineEdit();search.setPlaceholderText(tr("Buscar sessão, caso ou pasta…"));layout.addWidget(search)
             statefilter=QComboBox();statefilter.addItems([tr(x) for x in ("Todas as sessões","Encerradas","Interrompidas")]);layout.addWidget(statefilter)
-            li=QListWidget();layout.addWidget(li,1)
-            details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(200);layout.addWidget(details)
+            li=QListWidget();li.setMinimumHeight(120);layout.addWidget(li,1)
+            details=QPlainTextEdit();details.setReadOnly(True);details.setMinimumHeight(100);details.setMaximumHeight(200);layout.addWidget(details)
             def fill():
                 current=li.currentItem();prior=current.data(Qt.ItemDataRole.UserRole) if current else None
                 li.clear()
@@ -751,11 +747,11 @@ def gui(smoke=False, test_hook=None):
                         network=QMessageBox.question(dlg,"Verificação","Conferir também Bitcoin via fontes públicas? (opcional)")==QMessageBox.StandardButton.Yes
                         res=run_job(lambda:finalizacao.verify_final(r,path,network));QMessageBox.information(dlg,"Verificação",json.dumps(res,ensure_ascii=False,indent=2))
                 except Exception as e:self.error(e)
-            row=QHBoxLayout()
+            row=QGridLayout()
             addbtn=button("Adicionar dossiê",add);refreshbtn=button("Atualizar FreeTSA",lambda:update(False));emitbtn=button("Emitir PDF (FreeTSA)",lambda:emit("imediato"),True);checkbtn=button("Verificar PDF",check)
-            for b in (addbtn,refreshbtn,emitbtn,checkbtn):row.addWidget(b)
+            for i,b in enumerate((addbtn,refreshbtn,emitbtn,checkbtn)):row.addWidget(b,i//2,i%2)
             layout.addLayout(row)
-            optional=QHBoxLayout();optional.addWidget(QLabel("Bitcoin (opcional)"));btcbtn=button("Consultar Bitcoin",lambda:update(True));compbtn=button("Complementar Bitcoin",lambda:emit("bitcoin"));optional.addWidget(btcbtn);optional.addWidget(compbtn);layout.addLayout(optional)
+            layout.addWidget(QLabel("Bitcoin (opcional)"));optional=QHBoxLayout();btcbtn=button("Consultar Bitcoin",lambda:update(True));compbtn=button("Complementar Bitcoin",lambda:emit("bitcoin"));optional.addWidget(btcbtn);optional.addWidget(compbtn);layout.addLayout(optional)
             search.textChanged.connect(lambda _:fill())
             actions=QHBoxLayout()
             folderbtn=button("Abrir pasta",lambda:open_local(organized.outer(selected()) or selected()) if li.currentItem() else None);actions.addWidget(folderbtn)
@@ -827,7 +823,7 @@ def gui(smoke=False, test_hook=None):
                 layout=QVBoxLayout(dlg);layout.addWidget(QLabel("Assinatura e registros internos — conferência criptográfica concluída"))
                 details=QPlainTextEdit(json.dumps(result,ensure_ascii=False,indent=2));details.setReadOnly(True);layout.addWidget(details)
                 row=QHBoxLayout()
-                for title,url in [("ITI VALIDAR",editorial.ITI),("FreeTSA Verify",editorial.FREETSA),("OpenTimestamps",editorial.OTS)]:
+                for title,url in [("ITI VALIDAR",editorial.ITI),("Verificar FreeTSA",editorial.FREETSA),("OpenTimestamps",editorial.OTS)]:
                     row.addWidget(button(title,lambda checked=False,u=url:QDesktopServices.openUrl(QUrl(u))))
                 layout.addLayout(row);layout.addWidget(QLabel("Os sites externos são opcionais; nenhum documento é enviado automaticamente."))
                 dlg.exec()
@@ -850,7 +846,7 @@ def gui(smoke=False, test_hook=None):
     if os.name=="nt":
         try:ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("OscarKruger.Evidence")
         except Exception:pass
-    app=QApplication(sys.argv[:1])
+    app=QApplication(sys.argv[:1]);configure(app)
     icon=Path(__file__).with_name("Evidence.ico")
     if icon.is_file():app.setWindowIcon(QIcon(str(icon)))
     app.setQuitOnLastWindowClosed(False)

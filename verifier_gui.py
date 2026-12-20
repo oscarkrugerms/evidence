@@ -3,7 +3,7 @@ import json, sys
 from pathlib import Path
 
 def dialog(parent=None, embedded=False):
-    from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QFileDialog,QPlainTextEdit,QCheckBox,QMessageBox,QFormLayout)
+    from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QFileDialog,QPlainTextEdit,QCheckBox,QMessageBox,QFormLayout,QScrollArea,QLayout,QGridLayout)
     from PySide6.QtCore import QTimer,QUrl
     from PySide6.QtGui import QDesktopServices
     import threading
@@ -21,11 +21,13 @@ def dialog(parent=None, embedded=False):
                 elif p.suffix.lower()[1:] in files:files[p.suffix.lower()[1:]].setText(str(p))
             e.acceptProposedAction()
     d=Panel(parent);d.setWindowTitle("Evidence — Verificador independente");d.resize(850,630);d.setAcceptDrops(True)
-    l=QVBoxLayout(d);heading=QLabel(tr("Conferir evidências"));heading.setObjectName("section");l.addWidget(heading)
+    outer=QVBoxLayout(d);scroll=QScrollArea();scroll.setWidgetResizable(True);outer.addWidget(scroll)
+    content=QWidget();scroll.setWidget(content);l=QVBoxLayout(content);l.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+    heading=QLabel(tr("Conferir evidências"));heading.setObjectName("section");l.addWidget(heading)
     hint=QLabel(tr("Arraste arquivos ou selecione o PDF assinado, ZIP, MP4 ou uma pasta. Nenhum documento é enviado automaticamente."));hint.setWordWrap(True);l.addWidget(hint)
     files={};pickers=[];form=QFormLayout()
     for label,ext in (("Relatório PDF","pdf"),("Pacote de evidências","zip"),("Vídeo consolidado","mp4"),("Pasta do dossiê","folder")):
-        row=QHBoxLayout();field=QLineEdit();field.setAccessibleName(tr(label));files[ext]=field;row.addWidget(field)
+        row=QHBoxLayout();field=QLineEdit();field.setMinimumHeight(32);field.setAccessibleName(tr(label));files[ext]=field;row.addWidget(field)
         b=QPushButton(tr("Selecionar…"))
         def pick(checked=False,f=field,e=ext):
             value=QFileDialog.getExistingDirectory(d,tr("Selecionar pasta"),f.text()) if e=="folder" else QFileDialog.getOpenFileName(d,tr("Selecionar arquivo"),f.text(),e.upper()+" (*."+e+")")[0]
@@ -35,7 +37,7 @@ def dialog(parent=None, embedded=False):
     online=QCheckBox(tr("Consultar também Bitcoin pela internet (opcional)"));l.addWidget(online)
     status=QLabel(tr("Aguardando arquivos."));status.setWordWrap(True);status.setObjectName("warning");l.addWidget(status)
     summary=QLabel();summary.setWordWrap(True);summary.setTextInteractionFlags(__import__("PySide6.QtCore",fromlist=["Qt"]).Qt.TextInteractionFlag.TextSelectableByMouse);l.addWidget(summary)
-    details=QPlainTextEdit();details.setReadOnly(True);details.setAccessibleName(tr("Detalhes técnicos"));details.hide();l.addWidget(details,1)
+    details=QPlainTextEdit();details.setReadOnly(True);details.setMinimumHeight(100);details.setAccessibleName(tr("Detalhes técnicos"));details.hide();l.addWidget(details,1)
     toggle=QPushButton(tr("Detalhes técnicos"));toggle.setCheckable(True);toggle.toggled.connect(details.setVisible);l.addWidget(toggle);l.addStretch()
     row=QHBoxLayout();run=QPushButton(tr("Verificar"));run.setObjectName("primary");save=QPushButton(tr("Exportar HTML"));save.setEnabled(False);row.addWidget(run);row.addWidget(save);pdfsave=QPushButton(tr("Exportar PDF"));pdfsave.setEnabled(False);row.addWidget(pdfsave);l.addLayout(row)
     iti=QPushButton("ITI VALIDAR");iti.clicked.connect(lambda:QDesktopServices.openUrl(QUrl("https://validar.iti.gov.br/")));l.addWidget(iti)
@@ -115,11 +117,12 @@ def main(smoke=False):
     from PySide6.QtCore import QTimer
     from core import Lock
     from ui_theme import theme
+    from language import configure
     lock=None
     try:
         from linux_support import state_dir
         if not smoke:lock=Lock(state_dir()/".app.lock")
-        app=QApplication(sys.argv[:1]);theme(app)
+        app=QApplication(sys.argv[:1]);configure(app);theme(app)
         d=dialog();d.show()
         if smoke:QTimer.singleShot(100,app.quit)
         return app.exec()
