@@ -7,7 +7,8 @@ class UIRegression(unittest.TestCase):
     def run_qt(self,script):
         with tempfile.TemporaryDirectory() as tmp:
             env={**os.environ,"QT_QPA_PLATFORM":"offscreen","XDG_DATA_HOME":tmp,"LOCALAPPDATA":tmp,"EVIDENCE_LANG":"pt","EVIDENCE_UI_TEST_ROOT":tmp}
-            proc=subprocess.run([sys.executable,"-c",script],cwd=ROOT,env=env,timeout=45,capture_output=True,text=True)
+            # Pass UTF-8 source via stdin, not argv (which may use an ASCII locale).
+            proc=subprocess.run([sys.executable,"-"],input=script,cwd=ROOT,env=env,timeout=45,capture_output=True,encoding="utf-8",errors="replace")
             self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
     def test_home_profiles_navigation_and_controls(self):
         self.run_qt("""
