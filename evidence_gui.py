@@ -49,7 +49,7 @@ def gui(smoke=False, test_hook=None):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint);self.image=image;self.start=None;self.end=None;self.box=None;self.dragging=False;self.zoom=1.;self.offset=QPoint()
             raw=image.tobytes();self.pix=QPixmap.fromImage(QImage(raw,image.width,image.height,image.width*3,QImage.Format.Format_RGB888).copy())
             screen=QApplication.primaryScreen().availableGeometry();self.setGeometry(screen)
-            self.help=QLabel(tr("Arraste para selecionar · roda: zoom · Enter: confirmar · Esc: cancelar"),self)
+            self.help=QLabel(tr("Arraste · roda: zoom · setas: mover · Enter: confirmar · Esc: cancelar"),self)
             self.help.setStyleSheet("background:#18354c;color:white;padding:8px;")
             self.confirm=button("Confirmar região",self.confirm_box,True);self.confirm.setParent(self);self.confirm.setEnabled(False)
             self.cancel=button("Cancelar",self.reject);self.cancel.setParent(self)
@@ -64,6 +64,9 @@ def gui(smoke=False, test_hook=None):
             p=QPainter(self);p.fillRect(self.rect(),QColor("#182c40"));p.drawPixmap(self.target(),self.pix)
             if self.start is not None and self.end is not None:
                 r=QRect(self.start,self.end).normalized().intersected(self.target())
+                mask=QColor(0,0,0,105);area=self.rect()
+                for band in (QRect(0,55,self.width(),max(0,r.top()-55)),QRect(0,r.bottom()+1,self.width(),max(0,self.height()-r.bottom()-1)),QRect(0,r.top(),max(0,r.left()),r.height()),QRect(r.right()+1,r.top(),max(0,self.width()-r.right()-1),r.height())):
+                    p.fillRect(band,mask)
                 p.setPen(QPen(QColor("#e2a66f"),3));p.drawRect(r)
         def wheelEvent(self,e):
             before=self.target();point=e.position().toPoint()
@@ -91,6 +94,9 @@ def gui(smoke=False, test_hook=None):
             if self.confirm.isEnabled():self.accept()
         def keyPressEvent(self,e):
             if e.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):self.confirm_box()
+            elif self.zoom>1 and e.key() in (Qt.Key.Key_Left,Qt.Key.Key_Right,Qt.Key.Key_Up,Qt.Key.Key_Down):
+                delta={Qt.Key.Key_Left:QPoint(40,0),Qt.Key.Key_Right:QPoint(-40,0),Qt.Key.Key_Up:QPoint(0,40),Qt.Key.Key_Down:QPoint(0,-40)}[e.key()]
+                self.offset+=delta;self.start=self.end=self.box=None;self.confirm.setEnabled(False);self.update()
             else:super().keyPressEvent(e)
     class Hotkeys(QAbstractNativeEventFilter):
         def __init__(self,owner):
@@ -157,6 +163,7 @@ def gui(smoke=False, test_hook=None):
             def section(text):
                 x=QLabel(tr(text));x.setObjectName("section");body.addWidget(x)
             section("Nova coleta")
+            intro=QLabel(tr("Escolha como documentar o fato, indique a pasta do caso e inicie. Os arquivos originais serão preservados."));intro.setWordWrap(True);intro.setObjectName("muted");body.addWidget(intro)
             self.form=QWidget();form=QVBoxLayout(self.form);form.setContentsMargins(0,0,0,0);body.addWidget(self.form)
             self.mode=QComboBox()
             modes=[("Capturas de tela","prints","Imagens avulsas"),("Gravação contínua (sem áudio)","video","Vídeo MP4"),("Sessão híbrida (sem áudio)","hibrido","Vídeo e imagens"),("Páginas web (FreeTSA / arquivos web)","web","URL pública ou arquivo web")]
@@ -190,6 +197,7 @@ def gui(smoke=False, test_hook=None):
             self.profile.currentIndexChanged.connect(self.select_profile)
             for cb in (self.tsa,self.sign,self.ntp,self.ots):cb.toggled.connect(self.sync_profile)
             self.sync_profile()
+            if self.profile.currentIndex()==2:self.advancedbtn.setChecked(True);self.advanced.show()
             self.mode.currentIndexChanged.connect(lambda i:(self.modecards.button(i).setChecked(True),self.options()))
             self.options()
             warn=QLabel(tr("A captura de tela inclui todos os monitores. A certificação temporal envia hashes; captura web remota envia a URL pública."));warn.setWordWrap(True);warn.setObjectName("warning");body.addWidget(warn);body.addStretch()
@@ -231,7 +239,8 @@ def gui(smoke=False, test_hook=None):
                 self.sessionlayout.addWidget(self.central(embedded=True))
             self.nav.button(index).setChecked(True);self.pages.setCurrentIndex(index)
         def select_profile(self,index):
-            if index==2:return
+            if index==2:
+                self.advancedbtn.setChecked(True);self.advanced.show();return
             for cb,val in zip((self.tsa,self.sign,self.ntp,self.ots),(index==0,index==0,index==0,False)):
                 prev=cb.blockSignals(True);cb.setChecked(val);cb.blockSignals(prev)
         def sync_profile(self,*_):
@@ -276,7 +285,7 @@ def gui(smoke=False, test_hook=None):
             l=QVBoxLayout(dlg);details=QPlainTextEdit(json.dumps(state,ensure_ascii=False,indent=2));details.setReadOnly(True);l.addWidget(details)
             l.addWidget(button("Fechar / Close",dlg.accept));dlg.exec()
         def check_updates(self,automatic=False):
-            if self.s or self.update_active or (automatic and QApplication.activeModalWidget()):return
+            if self.s or self.update_active or (automatic and (QApplication.activeModalWidget() or self.pages.currentIndex()!=0)):return
             import updates
             from PySide6.QtGui import QDesktopServices
             from PySide6.QtCore import QUrl
@@ -295,7 +304,7 @@ def gui(smoke=False, test_hook=None):
             def done():
                 if worker.is_alive():QTimer.singleShot(150,done);return
                 reset()
-                if self.s or (automatic and QApplication.activeModalWidget()):return
+                if self.s or (automatic and (QApplication.activeModalWidget() or self.pages.currentIndex()!=0)):return
                 if "error" in state:
                     if not automatic:self.error("Não foi possível consultar versões: "+state["error"])
                     return
@@ -522,7 +531,15 @@ def gui(smoke=False, test_hook=None):
                 if self.mode.currentData() in ("prints","hibrido"):assoc.addItem("Próxima captura","proxima")
                 assoc.addItem("Sessão em geral","sessao")
                 if not last:assoc.setCurrentIndex(assoc.count()-1)
-                layout.addWidget(QLabel("Vincular à:"));layout.addWidget(assoc)
+                layout.addWidget(QLabel(tr("Vincular à:")));layout.addWidget(assoc)
+                thumb=QLabel();thumb.setAlignment(Qt.AlignmentFlag.AlignCenter);layout.addWidget(thumb)
+                def note_preview(*_):
+                    target=next((ev for ev in last if ev["seq"]==assoc.currentData()),None)
+                    thumb.setVisible(target is not None)
+                    if target:
+                        pix=QPixmap(str(self.s.root/target["dados"]["arquivo"]))
+                        thumb.setPixmap(pix.scaled(250,110,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+                assoc.currentIndexChanged.connect(note_preview);note_preview()
                 buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
                 buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Registrar")
                 buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
@@ -546,11 +563,21 @@ def gui(smoke=False, test_hook=None):
             dlg=QDialog(self);dlg.setWindowTitle("Selecionar registros para o relatório");dlg.resize(720,530)
             layout=QVBoxLayout(dlg);label=QLabel("Selecione as imagens que deseja destacar no PDF e HTML. Todas as capturas originais, inclusive as não selecionadas, permanecerão no dossiê e no ZIP.")
             label.setWordWrap(True);layout.addWidget(label)
-            li=QListWidget();li.setIconSize(__import__("PySide6.QtCore",fromlist=["QSize"]).QSize(125,80));layout.addWidget(li)
+            li=QListWidget();li.setIconSize(__import__("PySide6.QtCore",fromlist=["QSize"]).QSize(125,80))
+            preview=QLabel(tr("Selecione uma captura para visualizar"));preview.setAlignment(Qt.AlignmentFlag.AlignCenter);preview.setMinimumWidth(240);preview.setWordWrap(True)
+            pane=QHBoxLayout();pane.addWidget(li,1);pane.addWidget(preview,1);layout.addLayout(pane)
+            def update_preview(item,*_):
+                if not item:preview.clear();return
+                event=next((ev for ev in es if ev["seq"]==item.data(Qt.ItemDataRole.UserRole)),None)
+                if event:
+                    pix=QPixmap(str(s.root/event["dados"]["arquivo"]))
+                    preview.setPixmap(pix.scaled(max(220,preview.width()-8),360,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+            li.currentItemChanged.connect(update_preview)
             for i,e in enumerate(es,1):
                 d=e["dados"]; item=QListWidgetItem(f"Captura {i:02d} · "+("Região" if d.get("regiao_px") else "Tela integral")+" · "+br(acquisition(e)))
                 item.setData(Qt.ItemDataRole.UserRole,e["seq"]);item.setFlags(item.flags()|Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(Qt.CheckState.Checked);item.setIcon(QIcon(str(s.root/d["arquivo"])));li.addItem(item)
+            li.setCurrentRow(0)
             count=QLabel();layout.addWidget(count)
             def refresh_count(*_):count.setText(f"{sum(li.item(i).checkState()==Qt.CheckState.Checked for i in range(li.count()))} / {li.count()} "+tr("selecionadas"))
             li.itemChanged.connect(refresh_count);refresh_count()
@@ -616,7 +643,10 @@ def gui(smoke=False, test_hook=None):
                 except Exception as e:extra+="\nColeta preservada. Emissão pendente; tente novamente na Central: "+str(e)
                 folder=organized.outer(s.root) or s.root
                 self.status.setText(status+"\n"+str(folder)+extra)
-                resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)));rl.addWidget(button("Fechar",resultdlg.accept));resultdlg.exec()
+                resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)))
+                for artifact in sorted(folder.glob("*.pdf"))+sorted(folder.glob("Evidencias*.zip")):
+                    rl.addWidget(button(artifact.name,lambda p=artifact:open_local(p)))
+                rl.addWidget(button("Fechar",resultdlg.accept));resultdlg.exec()
             except Exception as e:
                 self.status.setText("Sessão não publicada integralmente. Use Recuperar ou Verificar: "+str(s.root));self.error(e)
             finally:
@@ -678,7 +708,7 @@ def gui(smoke=False, test_hook=None):
                     acquired,emissions=finalizacao.session_versions(selected())
                     details.setPlainText("FreeTSA: "+{"verificado_rfc3161":"Conferido","sem_comprovante":"Sem comprovante","sem_compromisso":"Sem compromisso","invalido_ou_indisponivel":"Inválido ou indisponível","erro":"Erro"}.get(p.get("rfc3161"),"Sem compromisso")+"\nBitcoin: "+p.get("bitcoin_texto","Não consultado")+"\nAssinatura: "+(str(len(emissions))+" emissão(ões) registrada(s); use Verificar PDF" if emissions else "Ainda não emitida")+"\n"+p.get("detalhes",""))
                 except Exception as e:details.setPlainText(str(e))
-            
+
             def add():
                 path=QFileDialog.getExistingDirectory(dlg,"Selecione dossiê existente",self.dest.text())
                 if path:
@@ -720,7 +750,7 @@ def gui(smoke=False, test_hook=None):
             optional=QHBoxLayout();optional.addWidget(QLabel("Bitcoin (opcional)"));btcbtn=button("Consultar Bitcoin",lambda:update(True));compbtn=button("Complementar Bitcoin",lambda:emit("bitcoin"));optional.addWidget(btcbtn);optional.addWidget(compbtn);layout.addLayout(optional)
             search.textChanged.connect(lambda _:fill())
             actions=QHBoxLayout()
-            actions.addWidget(button("Abrir pasta",lambda:open_local(organized.outer(selected()) or selected()) if li.currentItem() else None))
+            folderbtn=button("Abrir pasta",lambda:open_local(organized.outer(selected()) or selected()) if li.currentItem() else None);actions.addWidget(folderbtn)
             def recover_selected():
                 if li.currentItem():
                     r=selected()
@@ -735,7 +765,8 @@ def gui(smoke=False, test_hook=None):
                     except Exception:pass
                 for b in (refreshbtn,emitbtn,checkbtn,btcbtn):b.setEnabled(valid and closed)
                 compbtn.setEnabled(ready);recoverbtn.setEnabled(valid and not closed)
-                if not li.currentItem():details.clear()
+                folderbtn.setEnabled(li.currentItem() is not None)
+                if not li.currentItem():details.setPlainText(tr("Nenhuma sessão encontrada. Adicione um dossiê ou altere a busca."))
                 elif valid and not closed:details.setPlainText("Sessão interrompida. Use Recuperar selecionada.")
                 else:show_details()
             li.currentItemChanged.connect(selection_changed);statefilter.currentIndexChanged.connect(lambda _:fill())

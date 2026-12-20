@@ -21,7 +21,7 @@ def theme(app, mode="system"):
     QPushButton#primary {{ background:#18354c; color:white; border:1px solid #52718b; padding:10px; }}
     QPushButton#primary:hover {{ background:#294d68; }}
     QPushButton#danger {{ background:#8c3030; color:white; border:1px solid #8c3030; }}
-    QPushButton:disabled {{ color:{muted}; background:{bg}; border-color:{line}; }}
+    QPushButton#primary:disabled,QPushButton:disabled {{ color:{muted}; background:{bg}; border-color:{line}; }}
     QPushButton:focus,QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QListWidget:focus {{ border:2px solid {accent}; }}
     QCheckBox {{ spacing:8px; }}
     QScrollArea {{ border:0; }}

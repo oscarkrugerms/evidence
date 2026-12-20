@@ -53,3 +53,7 @@ EN.update({
 "Conferindo integridade; aguarde…":"Checking integrity…","Conferência concluída. Confira o alcance de cada validação abaixo.":"Check complete. Review the scope of each validation below.","Falha na conferência: ":"Verification failed: ","Pasta para relatório de verificação":"Verification report folder",
 "Conferindo registros; aguarde…":"Checking records…","Capturas de tela\nImagens avulsas":"Screenshots\nStill images"
 })
+
+EN.update({"Escolha como documentar o fato, indique a pasta do caso e inicie. Os arquivos originais serão preservados.":"Choose how to document the event, select the case folder and start. Originals will be preserved.",
+"Arraste · roda: zoom · setas: mover · Enter: confirmar · Esc: cancelar":"Drag · wheel: zoom · arrows: pan · Enter: confirm · Esc: cancel",
+"Vincular à:":"Link to:","Selecione uma captura para visualizar":"Select a screenshot to preview","Todas as sessões":"All sessions","Encerradas":"Completed","Interrompidas":"Interrupted","Nenhuma sessão encontrada. Adicione um dossiê ou altere a busca.":"No sessions found. Add a dossier or change the search."})
