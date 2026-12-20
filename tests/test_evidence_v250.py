@@ -25,7 +25,7 @@ class UpdateTests(unittest.TestCase):
         r=updates.select_release([release()])
         self.assertTrue(updates.downloadable(r))
         with tempfile.TemporaryDirectory() as t:
-            p,h=updates.download(r,t,fetch)
+            p,h=updates.download(r,t,fetch,require_signature=False)
             self.assertEqual(p.read_bytes(),DATA);self.assertEqual(h,DIGEST)
     def test_bad_asset_url(self):
         r=release();r["assets"][0]["browser_download_url"]="https://evil.invalid/a.exe"
@@ -35,7 +35,7 @@ class UpdateTests(unittest.TestCase):
         def bad(req,timeout):
             return Response(MANIFEST if req.full_url.endswith(".txt") else b"MZ"+b"x"*(len(DATA)-2),req.full_url)
         with tempfile.TemporaryDirectory() as t:
-            with self.assertRaisesRegex(ValueError,"SHA-256"):updates.download(r,t,bad)
+            with self.assertRaisesRegex(ValueError,"SHA-256"):updates.download(r,t,bad,require_signature=False)
             self.assertEqual(list(Path(t).iterdir()),[])
     def test_redirect(self):
         self.assertTrue(updates.allowed_url("https://release-assets.githubusercontent.com/a?x=1"))
@@ -48,9 +48,9 @@ class UpdateTests(unittest.TestCase):
     def test_incomplete_and_cancel(self):
         r=updates.select_release([release()])
         with tempfile.TemporaryDirectory() as t:
-            with self.assertRaises(InterruptedError):updates.download(r,t,fetch,cancelled=lambda:True)
+            with self.assertRaises(InterruptedError):updates.download(r,t,fetch,cancelled=lambda:True,require_signature=False)
             def short(req,timeout):return Response(b"x",req.full_url)
-            with self.assertRaisesRegex(ValueError,"incompleto"):updates.download(r,t,short)
+            with self.assertRaisesRegex(ValueError,"incompleto"):updates.download(r,t,short,require_signature=False)
             self.assertFalse(list(Path(t).iterdir()))
     def test_manifest_exact(self):
         self.assertEqual(updates.manifest_hash(MANIFEST,EXE),DIGEST)
@@ -64,7 +64,7 @@ class UpdateTests(unittest.TestCase):
     def test_github_digest(self):
         r=release();r["assets"][0]["digest"]="sha256:"+"0"*64
         with tempfile.TemporaryDirectory() as t:
-            with self.assertRaisesRegex(ValueError,"GitHub"):updates.download(updates.select_release([r]),t,fetch)
+            with self.assertRaisesRegex(ValueError,"GitHub"):updates.download(updates.select_release([r]),t,fetch,require_signature=False)
     def test_oversized(self):
         r=release();r["assets"][0]["size"]=updates.MAX_INSTALLER+1
         self.assertFalse(updates.downloadable(updates.select_release([r])))

@@ -2,11 +2,11 @@
 
 ## Aquisição
 
-O Evidence registra a aquisição por captura direta da tela, vídeo sem áudio, captura pública remota FreeTSA ou navegador Edge isolado local. A captura remota é registro produzido pelo servidor externo, não prova absoluta de autoria ou veracidade. A representação capturada pode diferir segundo localização, cookies, bloqueios, viewport, carregamento dinâmico ou momento de acesso. O Evidence preserva o PDF remoto sem alteração e registra o URL solicitado.
+O Evidence registra a aquisição por captura direta da tela, vídeo sem áudio, captura pública remota FreeTSA ou navegador Edge/Chromium/Chromium isolado local. A captura remota é registro produzido pelo servidor externo, não prova absoluta de autoria ou veracidade. A representação capturada pode diferir segundo localização, cookies, bloqueios, viewport, carregamento dinâmico ou momento de acesso. O Evidence preserva o PDF remoto sem alteração e registra o URL solicitado.
 
 HTML/WACZ importados são preservados byte a byte, sem abrir ou executar o conteúdo. O WACZ recebe validação estrutural básica (nomes seguros, datapackage e archive); não equivale à validação completa WACZ, assinaturas, replay ou autenticação da coleta original. SingleFile e Webrecorder são usados externamente, não controlados pelo Evidence.
 
-A requisição HEAD opcional registra status e cabeçalhos selecionados, redirecionamento anunciado e certificado TLS apresentado na conexão autenticada; ela não replica a resposta da FreeTSA. A captura Edge local registra URL final e cadeia de redirecionamentos da navegação principal. O navegador é isolado do perfil habitual, mas não é ambiente forense inviolável nem isolamento de rede completo. A captura integral tem limites de dimensões e não força a materialização de todo conteúdo virtualizado.
+A requisição HEAD opcional registra status e cabeçalhos selecionados, redirecionamento anunciado e certificado TLS apresentado na conexão autenticada; ela não replica a resposta da FreeTSA. A captura Edge/Chromium local registra URL final e cadeia de redirecionamentos da navegação principal. O navegador é isolado do perfil habitual, mas não é ambiente forense inviolável nem isolamento de rede completo. A captura integral tem limites de dimensões e não força a materialização de todo conteúdo virtualizado.
 
 ## Integridade e temporalidade
 

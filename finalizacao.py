@@ -352,7 +352,10 @@ def finalize(root,thumb,online=True,mode="imediato"):
         out=outer(root) or root.parent
         name=editorial.new_package_name()
         while (out/name).exists():name=editorial.new_package_name()
-        archive=export_zip(root,emission/name)
+        # Snapshot only certification material already checked, before the ZIP is hashed.
+        certification={n:b for n,b in attachments.items() if n not in ("Eventos.jsonl","Sessao.json","SHA256SUMS.txt") and not n.startswith(("Captura-original-","Web-original-")) and n not in mapping.values() and n not in web_mapping.values()}
+        certification["Compromisso-coleta.json.p7s"]=sig
+        archive=export_zip(root,emission/name,certification=certification)
         package={"arquivo":name,"bytes":archive.stat().st_size,"sha256":hashfile(archive)}
         attachments["Pacote-evidencias.json"]=(canonical(package)+"\n").encode()
         unsigned=emission/"Relatorio-definitivo.pdf"
@@ -361,8 +364,12 @@ def finalize(root,thumb,online=True,mode="imediato"):
         executive["package"]=package
         video=root/"Video"/"Gravacao-consolidada.mp4"
         if video.is_file():
-            e=next(e for e in events if e["tipo"]=="video_derivado" and e["dados"]["arquivo"]=="Video/Gravacao-consolidada.mp4")
-            executive["video"]={"arquivo":"Gravacao.mp4","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
+            e=next((e for e in events if e["tipo"]=="video_derivado" and e["dados"]["arquivo"]=="Video/Gravacao-consolidada.mp4"),None)
+            if e is not None:
+                executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP)","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
+            else:
+                # Recovery proves the bytes found, not continuity or origin of the remux.
+                executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP; recuperado; derivação e continuidade não confirmadas)","bytes":video.stat().st_size,"sha256":hashfile(video),"duracao_s":None}
         build_pdf(root,unsigned,attachments,results,cert,sig,commit,mode,prior,executive,html_path)
         signed=assinatura.sign_pdf(unsigned,lambda b:assinatura.sign(b,thumb))
         a,b=assinatura.pdf_parts(signed);check=assinatura.check(a,b)
@@ -374,7 +381,6 @@ def finalize(root,thumb,online=True,mode="imediato"):
         # Never insert the signed PDF into it or create another transport ZIP.
         put(out/name,source=archive,exact=True)
         target=put(out/"Relatorio-assinado.pdf",source=pdf)
-        if video.is_file():put(out/"Gravacao.mp4",source=video)
         # Only retire exact presentation copies after successful signed publication.
         clean_verified_copies(root)
         # Publish before requesting detached stamps. Submission is bounded

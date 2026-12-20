@@ -125,6 +125,35 @@ ess_cert_id_alg=sha256
                     self.assertEqual(hashfile(pdf),before);self.assertEqual(hashfile(p),original)
                     self.assertEqual(f.verify_final(s.root,pdf2)["rfc3161_coleta"]["estado"],tsa.READY)
             finally:s.close()
+    def test_recovered_mp4_emission(self):
+        # A crash between media publication and journal registration. The bytes
+        # are preserved, but the report must not assert normal continuity.
+        with tempfile.TemporaryDirectory() as td,patch.multiple(tsa,**self.pins),patch("rfc3161.fetch",side_effect=self.fake),patch("rfc3161.consult_ocsp",return_value=({"estado":"indisponivel"},None)),patch("rfc3161.consult_crl",return_value=({"estado":"indisponivel"},None)):
+            s=Session.create(td,"hibrido","Teste","Fictício","",[0,0,100,100],organized=True)
+            root=s.root;v=root/"Video/Gravacao-consolidada.mp4";v.write_bytes(b"recovered media bytes")
+            s.close();s=Session.recover(root)
+            try:publish(s);organized.present(root)
+            finally:s.close()
+            def sign(data,*_):
+                return subprocess.run(["openssl","cms","-sign","-binary","-cades","-md","sha256","-signer",str(self.d/"tsa.pem"),"-inkey",str(self.d/"tsa.key"),"-outform","DER"],input=data,check=True,capture_output=True).stdout
+            def check(data,sig):
+                (self.d/"payload").write_bytes(data);(self.d/"sig").write_bytes(sig)
+                self.call("cms","-verify","-binary","-inform","DER","-in","sig","-content","payload","-noverify")
+                return {"assinatura_criptografica":True,"thumbprint":"test","subject":"Fictício","cadeia_windows":False}
+            with patch("assinatura.sign",side_effect=sign),patch("assinatura.check",side_effect=check):
+                pdf=f.finalize(root,"test",mode="imediato")
+            from pypdf import PdfReader
+            import zipfile
+            rd=PdfReader(pdf);body=" ".join(" ".join(p.extract_text().split()) for p in rd.pages)
+            self.assertIn("continuidade não confirmada",body)
+            self.assertIn(hashfile(v),body)
+            package=json.loads(rd.attachments["Pacote-evidencias.json"][0]);z=pdf.parent/package["arquivo"]
+            self.assertFalse((pdf.parent/"Gravacao.mp4").exists())
+            with zipfile.ZipFile(z) as packed:
+                self.assertEqual(packed.read("Video/Gravacao-consolidada.mp4"),v.read_bytes())
+                self.assertIn("Certificacao/Compromisso-coleta.json.p7s",packed.namelist())
+            self.assertIn("OK",f.verify_embedded(pdf,archive=z)["arquivos_originais"])
+
     def test_real_crl_signed_and_tamper(self):
         with patch.multiple(tsa,**self.pins):
             index=self.d/"crl-index.txt";index.write_text("")

@@ -47,7 +47,7 @@ def select_release(items, current=VERSION, previews=False, platform_name="win"):
         installer,manifest = asset_names(tag.lstrip("v"),platform_name)
         assets = item.get("assets", [])
         files = {}
-        for name, limit in ((installer, MAX_INSTALLER), (manifest, MAX_MANIFEST)):
+        for name, limit in ((installer, MAX_INSTALLER), (manifest, MAX_MANIFEST), (manifest+".sig",64)):
             matches = [a for a in assets if isinstance(a, dict) and a.get("name")==name] if isinstance(assets,list) else []
             if len(matches) != 1:
                 continue
@@ -114,7 +114,12 @@ def downloadable(release):
     name=installer_name(release)
     return name in release["assets"] and asset_names(release["versao"],release.get("platform","win"))[1] in release["assets"]
 
-def download(release, destination=None, fetch=None, progress=lambda done,total:None, cancelled=lambda:False):
+def authenticated_downloadable(release):
+    import update_auth
+    manifest=asset_names(release["versao"],release.get("platform","win"))[1]
+    return downloadable(release) and manifest+".sig" in release["assets"] and update_auth.trusted_key() is not None
+
+def download(release, destination=None, fetch=None, progress=lambda done,total:None, cancelled=lambda:False, require_signature=True):
     """Stage both assets outside the app; clean incomplete downloads."""
     name=installer_name(release)
     if not downloadable(release):raise ValueError("Release sem instalador e manifesto oficiais.")
@@ -149,6 +154,11 @@ def download(release, destination=None, fetch=None, progress=lambda done,total:N
         return target
     try:
         manifest=get(asset_names(release["versao"],release.get("platform","win"))[1],MAX_MANIFEST)
+        if require_signature:
+            import update_auth
+            if not authenticated_downloadable(release):raise ValueError("Atualização sem assinatura confiável; use instalação manual.")
+            signature=get(manifest.name+".sig",64)
+            update_auth.verify(manifest.read_bytes(),signature.read_bytes())
         expected=manifest_hash(manifest.read_bytes(),name)
         exe=get(name,MAX_INSTALLER,expected)
         with exe.open("rb") as f:
@@ -160,9 +170,15 @@ def download(release, destination=None, fetch=None, progress=lambda done,total:N
 
 def handoff(exe, digest):
     """Use PowerShell outside the app/runtime, after the GUI and launcher exit."""
+    import update_auth
+    exe=Path(exe).resolve()
+    manifest=exe.parent/("SHA256SUMS.txt" if os.name=="nt" else "SHA256SUMS-linux.txt")
+    raw=manifest.read_bytes()
+    update_auth.verify(raw,manifest.with_name(manifest.name+".sig").read_bytes())
+    if manifest_hash(raw,exe.name)!=digest:raise ValueError("Manifesto assinado divergente")
     if os.name!="nt":
         import sys,zipfile
-        from core import hashfile,safe
+        from core import hashfile,safe,unique_paths
         from linux_support import state_dir
         root=Path(__file__).resolve().parent
         if root!=(state_dir().parent/"current").resolve():raise RuntimeError("Use a instalação oficial para atualizar.")
@@ -170,7 +186,7 @@ def handoff(exe, digest):
         if hashfile(exe)!=digest:raise ValueError("SHA-256 divergente antes da instalação")
         stage=Path(tempfile.mkdtemp(prefix="linux-stage-",dir=exe.parent))
         with zipfile.ZipFile(exe) as z:
-            names=z.namelist()
+            names=unique_paths(z.namelist())
             if len(names)!=len(set(names)) or "install_linux.py" not in names:raise ValueError("Inventário instalador inválido")
             if sum(i.file_size for i in z.infolist())>50*1024**2:raise ValueError("Pacote Linux excessivo")
             for i in z.infolist():

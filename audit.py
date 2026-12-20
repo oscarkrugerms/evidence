@@ -98,6 +98,7 @@ def verify_all(pdf,archive=None,mp4=None,online=False):
     if mp4:
         if not expected or hashfile(mp4)!=expected:raise ValueError("MP4 não corresponde ao manifesto assinado")
         result["mp4"]="SHA-256 conferido com manifesto assinado"
+    elif expected and archive:result["mp4"]="SHA-256 do MP4 interno ao ZIP conferido com manifesto assinado"
     elif expected:result["mp4"]="Arquivo MP4 não selecionado para conferência"
     else:result["mp4"]="Não consta MP4 no manifesto"
     return result
@@ -108,4 +109,31 @@ def export_verification(result,directory):
     text=html.escape(json.dumps(result,ensure_ascii=False,indent=2))
     body='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Evidence | Verificação independente</title><style>body{font:15px/1.5 Arial;color:#18354c;margin:40px}h1{border-bottom:3px solid #a66a42;padding-bottom:12px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 monospace} @media print{body{margin:0}} @page{size:A4;margin:15mm}</style><h1>Evidence — Verificação independente</h1><p>Consulta '+html.escape(now()["utc"])+' UTC. Registro da verificação, sem assinatura própria.</p><pre>'+text+'</pre></html>'
     with p.open("x",encoding="utf-8") as f:f.write(body)
+    return p
+
+
+def verification_summary(result):
+    rows=["Assinatura criptográfica: "+("conferida" if result.get("assinatura",{}).get("assinatura_criptografica") else "não conferida"),
+          "Manifesto e cadeia: "+str(result.get("manifesto_e_cadeia_incorporados","não conferidos")),
+          "Originais: "+str(result.get("arquivos_originais","não conferidos")),
+          "MP4: "+str(result.get("mp4","não conferido")),
+          "RFC 3161 coleta: "+str(result.get("rfc3161_coleta",{}).get("estado","não conferido")),
+          "Confiança ICP-Brasil/revogação do certificado pessoal: consulte ITI VALIDAR e o resultado técnico."]
+    return "\n".join(rows)
+
+def export_verification_pdf(result,directory):
+    from reportlab.platypus import SimpleDocTemplate,Paragraph,Spacer
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.pagesizes import A4
+    import io
+    styles=getSampleStyleSheet();buf=io.BytesIO()
+    story=[Paragraph("Evidence — Verificação independente",styles["Title"]),
+           Paragraph("Resultado de conferência; este relatório não possui assinatura própria.",styles["Normal"]),Spacer(1,12)]
+    for line in verification_summary(result).splitlines():story.append(Paragraph(html.escape(line),styles["BodyText"]))
+    story.append(Paragraph("Detalhes técnicos",styles["Heading2"]))
+    for line in json.dumps(result,ensure_ascii=False,indent=2).splitlines():
+        story.append(Paragraph(html.escape(line),styles["BodyText"]))
+    SimpleDocTemplate(buf,pagesize=A4).build(story)
+    p=Path(directory)/("Verificacao-"+uuid.uuid4().hex[:12]+".pdf")
+    with p.open("xb") as f:f.write(buf.getvalue())
     return p

@@ -113,6 +113,15 @@ def narrative(executive,events,warnings,html=False):
     package=executive.get("package")
     if package:
         sections.append(("5. Preservação dos arquivos originais",f"Os arquivos originais da coleta encontram-se reunidos no pacote eletrônico {package['arquivo']}, cuja impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")+" A correspondência criptográfica entre o pacote eletrônico e o relatório permite identificar eventuais alterações posteriores à sua formalização."))
-    if executive.get("video"):
-        sections.append(("6. Gravação de tela","A gravação de tela da sessão encontra-se disponibilizada no arquivo eletrônico Gravacao.mp4, cuja impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")+" A gravação é derivada dos segmentos originais preservados."))
+    video=executive.get("video")
+    if video:
+        name="Video/Gravacao-consolidada.mp4"
+        where=f"no interior do pacote eletrônico {package['arquivo']}" if package else "entre os arquivos preservados"
+        text=f"O arquivo eletrônico {name} encontra-se preservado {where}, e sua impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")
+        derived=any(e["tipo"]=="video_derivado" and e.get("dados",{}).get("arquivo")==name and e["dados"].get("sha256")==video.get("sha256") for e in events)
+        if derived:
+            text+=" A derivação do vídeo a partir dos segmentos originais está registrada no diário de eventos."
+        else:
+            text+=" O arquivo foi recuperado; a derivação a partir de segmentos originais, a procedência e a continuidade da gravação não foram confirmadas. A conferência de integridade identifica os bytes recuperados."
+        sections.append(("6. Gravação de tela",text))
     return sections

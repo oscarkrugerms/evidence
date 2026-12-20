@@ -193,11 +193,11 @@ def gui(smoke=False):
                 if not new:
                     if not automatic:QMessageBox.information(self,"Atualizações","Você está usando a versão mais recente.")
                     return
-                if not updates.downloadable(new):
-                    if not automatic and QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+" disponível. Instalador verificável não encontrado nesta release. Abrir página oficial?")==QMessageBox.StandardButton.Yes:
+                if not updates.authenticated_downloadable(new):
+                    if not automatic and QMessageBox.question(self,"Atualização disponível","Versão "+new["versao"]+" disponível. Assinatura independente ou chave confiável indisponível. Instalação automática não autorizada. Abrir página oficial?")==QMessageBox.StandardButton.Yes:
                         QDesktopServices.openUrl(QUrl(new["url"]))
                     return
-                if QMessageBox.question(self,"Atualização disponível","Evidence "+new["versao"]+" está disponível. Baixar, verificar e instalar agora? O Evidence será fechado e reaberto após a instalação. Seus dossiês e preferências serão preservados. A origem e o SHA-256 serão conferidos; o pacote não possui assinatura de código.")!=QMessageBox.StandardButton.Yes:return
+                if QMessageBox.question(self,"Atualização disponível","Evidence "+new["versao"]+" está disponível. Baixar, verificar e instalar agora? O Evidence será fechado e reaberto após a instalação. Seus dossiês e preferências serão preservados. O manifesto assinado e o SHA-256 serão conferidos; isso não substitui a assinatura de código do Windows.")!=QMessageBox.StandardButton.Yes:return
                 self.download_update(new)
             QTimer.singleShot(150,done)
         def download_update(self,release):
@@ -216,7 +216,7 @@ def gui(smoke=False):
             dialog.setValue(0);dialog.show()
             def progress(done,total):state.update(done=done,total=total)
             def run():
-                try:state["result"]=updates.download(release,progress=progress,cancelled=cancelled.is_set)
+                try:state["result"]=updates.download(release,progress=progress,cancelled=cancelled.is_set,require_signature=True)
                 except Exception as e:state["error"]=str(e)
             worker=threading.Thread(target=run,daemon=True);worker.start()
             def reset():
