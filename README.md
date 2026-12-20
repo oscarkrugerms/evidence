@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11 x64 e Linux Mint 22.3 XFCE x64 (X11).
 
-**Versão atual:** 3.1.1 — candidata; homologação física Windows e Linux Mint pendente.
+**Versão atual:** 3.2.0 — candidata; homologação física Windows e Linux Mint pendente.
 
 ## Recursos
 
@@ -15,6 +15,12 @@ Aplicativo local para aquisição, preservação e documentação de evidências
 - PDF imediato assinado após FreeTSA conferido, sem esperar Bitcoin; PDF complementar com vínculo SHA-256 ao anterior, recuperação e verificador independente.
 
 O programa não instala serviço residente, não exige assinatura mensal e não envia os arquivos de evidência aos servidores de ancoragem. O serviço público gratuito não possui SLA; a confirmação depende de terceiros e da blockchain. A verificação por APIs públicas não equivale à validação da rede por nó Bitcoin próprio. A assinatura digital e a ancoragem não autenticam, isoladamente, a origem do conteúdo exibido.
+
+## Novidades 3.2.0
+
+- Navegação Início / Sessões / Verificar / Ajustes, perfis de certificação e tema claro/escuro/sistema.
+- Região com zoom e confirmação; observações vinculáveis a capturas anteriores; controles restauráveis mesmo sem bandeja.
+- Verificador unificado com arrastar arquivos, invalidação de resultados antigos e seleção de ZIP correspondente.
 
 ## Novidades 3.1.1
 
@@ -38,7 +44,7 @@ release para instalação manual. Veja [SECURITY.md](SECURITY.md).
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 e Linux Mint XFCE x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.1.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.2.0-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
 - **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e, nas versões antigas, o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
@@ -149,14 +155,14 @@ sudo apt update
 sudo apt install -y python3 python3-venv ffmpeg openssl unzip curl libxcb-cursor0 libegl1 libgl1 xdg-user-dirs
 ```
 
-Na pasta de download, obtenha **Evidence-3.1.1-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
+Na pasta de download, obtenha **Evidence-3.2.0-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
 
 ```bash
 sha256sum -c SHA256SUMS-linux.txt
 # prossiga somente se OK:
-mkdir -p evidence-3.1.1-install
-unzip Evidence-3.1.1-linux-x64.zip -d evidence-3.1.1-install
-cd evidence-3.1.1-install
+mkdir -p evidence-3.2.0-install
+unzip Evidence-3.2.0-linux-x64.zip -d evidence-3.2.0-install
+cd evidence-3.2.0-install
 python3 install_linux.py
 ```
 

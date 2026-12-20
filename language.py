@@ -34,3 +34,22 @@ def apply(widget):
             for i in range(w.count()):w.setItemText(i,tr(w.itemText(i)))
         if isinstance(w,(QLineEdit,QPlainTextEdit)):w.setPlaceholderText(tr(w.placeholderText()))
         if w.windowTitle():w.setWindowTitle(tr(w.windowTitle()))
+EN.update({
+"Início":"Home","Sessões":"Sessions","Ajustes":"Settings","Candidata":"Candidate","Nova coleta":"New collection",
+"Imagens avulsas":"Still images","Vídeo MP4":"MP4 video","Vídeo e imagens":"Video and images","URL pública ou arquivo web":"Public URL or web archive",
+"Recomendado · FreeTSA e assinatura":"Recommended · FreeTSA and signing","Local · sem consultas externas":"Local · no external queries","Personalizado":"Custom",
+"Perfil de certificação":"Certification profile","Opções avançadas":"Advanced options","Preferências e ferramentas":"Preferences and tools","Aparência":"Appearance",
+"Sistema":"System","Claro":"Light","Escuro":"Dark","Restaurar controles da coleta":"Restore collection controls","Eventos da última sessão":"Last session events",
+"A captura de tela inclui todos os monitores. A certificação temporal envia hashes; captura web remota envia a URL pública.":"Screen capture covers all monitors. Timestamping sends hashes; remote web capture sends the public URL.",
+"Coleta ativa. Restaure os controles para continuar.":"Collection active. Restore controls to continue.",
+"Selecionar região":"Select region","Arraste para selecionar · roda: zoom · Enter: confirmar · Esc: cancelar":"Drag to select · wheel: zoom · Enter: confirm · Esc: cancel",
+"Confirmar região":"Confirm region","Cancelar":"Cancel","Região selecionada: ":"Selected region: ","Encerrar sessão":"Finish session","Encerrar a coleta e preparar os arquivos?":"Finish collection and prepare files?",
+"Consolidando vídeo MP4…":"Consolidating MP4 video…","Consultando referências temporais…":"Checking time references…","Gerando relatório e pacote de evidências…":"Preparing report and evidence package…",
+"Sessão preservada":"Session preserved","Abrir pasta":"Open folder","Fechar":"Close","Selecionar todas":"Select all","Desmarcar todas":"Deselect all","selecionadas":"selected",
+"Buscar sessão, caso ou pasta…":"Search session, case or folder…","Recuperar selecionada":"Recover selected",
+"Conferir evidências":"Verify evidence","Arraste arquivos ou selecione o PDF assinado, ZIP, MP4 ou uma pasta. Nenhum documento é enviado automaticamente.":"Drop files or select signed PDF, ZIP, MP4 or a folder. No document is automatically uploaded.",
+"Pasta do dossiê":"Dossier folder","Selecionar pasta":"Select folder","Selecionar arquivo":"Select file","Aguardando arquivos.":"Waiting for files.","Detalhes técnicos":"Technical details","Exportar PDF":"Export PDF",
+"Arquivos alterados. Execute nova verificação.":"Inputs changed. Run verification again.","Selecione os arquivos ou a pasta.":"Select files or a folder.","Use pasta isoladamente; para verificar MP4 externo, selecione também o PDF.":"Use a folder alone; to verify a separate MP4, also select the PDF.",
+"Conferindo integridade; aguarde…":"Checking integrity…","Conferência concluída. Confira o alcance de cada validação abaixo.":"Check complete. Review the scope of each validation below.","Falha na conferência: ":"Verification failed: ","Pasta para relatório de verificação":"Verification report folder",
+"Conferindo registros; aguarde…":"Checking records…","Capturas de tela\nImagens avulsas":"Screenshots\nStill images"
+})

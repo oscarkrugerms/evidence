@@ -17,11 +17,11 @@ def cli():
             return 0
         except Exception as e:print("FALHA:",e,file=sys.stderr);return 1
     return gui(a.smoke)
-def gui(smoke=False):
+def gui(smoke=False, test_hook=None):
     from PySide6.QtCore import Qt,QTimer,QRect,QPoint,QAbstractNativeEventFilter,QEventLoop
     from PySide6.QtGui import QPixmap,QImage,QPainter,QPen,QColor,QIcon
     from PySide6.QtWidgets import (QApplication,QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,QPlainTextEdit,
-       QComboBox,QPushButton,QFileDialog,QMessageBox,QInputDialog,QListWidget,QFormLayout,QFrame,QCheckBox,QListWidgetItem,QDialogButtonBox,QProgressDialog)
+       QComboBox,QPushButton,QFileDialog,QMessageBox,QInputDialog,QListWidget,QFormLayout,QFrame,QCheckBox,QListWidgetItem,QDialogButtonBox,QProgressDialog,QScrollArea,QStackedWidget,QButtonGroup,QToolButton,QSystemTrayIcon,QMenu,QStyle)
     from PIL import ImageGrab
     from recording import bounds,Recorder,locate,requires_mp4,finalize_video
     from presentation import captures,acquisition,br
@@ -40,32 +40,58 @@ def gui(smoke=False):
     try:prefs=json.loads(config.read_text(encoding="utf-8"))
     except Exception:prefs={}
     from language import tr,apply
+    from ui_theme import theme,open_local
+    import shutil
     os.environ.setdefault("EVIDENCE_LANG",prefs.get("language","pt"))
     class Region(QDialog):
         def __init__(self,image):
-            super().__init__();self.setWindowTitle("Selecione a região · arraste e solte · Esc cancela")
-            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint);self.image=image;self.start=None;self.end=None;self.box=None
+            super().__init__();self.setWindowTitle(tr("Selecionar região"))
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint);self.image=image;self.start=None;self.end=None;self.box=None;self.dragging=False;self.zoom=1.;self.offset=QPoint()
             raw=image.tobytes();self.pix=QPixmap.fromImage(QImage(raw,image.width,image.height,image.width*3,QImage.Format.Format_RGB888).copy())
-            screen=QApplication.primaryScreen().availableGeometry();self.resize(min(screen.width()-60,image.width),min(screen.height()-100,image.height))
+            screen=QApplication.primaryScreen().availableGeometry();self.setGeometry(screen)
+            self.help=QLabel(tr("Arraste para selecionar · roda: zoom · Enter: confirmar · Esc: cancelar"),self)
+            self.help.setStyleSheet("background:#18354c;color:white;padding:8px;")
+            self.confirm=button("Confirmar região",self.confirm_box,True);self.confirm.setParent(self);self.confirm.setEnabled(False)
+            self.cancel=button("Cancelar",self.reject);self.cancel.setParent(self)
+        def resizeEvent(self,e):
+            self.help.setGeometry(10,8,max(100,self.width()-270),38)
+            self.confirm.setGeometry(self.width()-250,8,145,38);self.cancel.setGeometry(self.width()-100,8,90,38)
         def target(self):
-            s=self.pix.size();s.scale(self.size(),Qt.AspectRatioMode.KeepAspectRatio)
-            return QRect((self.width()-s.width())//2,(self.height()-s.height())//2,s.width(),s.height())
+            s=self.pix.size();s.scale(self.width(),max(1,self.height()-55),Qt.AspectRatioMode.KeepAspectRatio)
+            w=max(1,round(s.width()*self.zoom));h=max(1,round(s.height()*self.zoom))
+            return QRect((self.width()-w)//2+self.offset.x(),55+(self.height()-55-h)//2+self.offset.y(),w,h)
         def paintEvent(self,e):
             p=QPainter(self);p.fillRect(self.rect(),QColor("#182c40"));p.drawPixmap(self.target(),self.pix)
             if self.start is not None and self.end is not None:
-                p.setPen(QPen(QColor("#e2a66f"),3));p.drawRect(QRect(self.start,self.end).normalized())
+                r=QRect(self.start,self.end).normalized().intersected(self.target())
+                p.setPen(QPen(QColor("#e2a66f"),3));p.drawRect(r)
+        def wheelEvent(self,e):
+            before=self.target();point=e.position().toPoint()
+            x=(point.x()-before.x())/before.width();y=(point.y()-before.y())/before.height()
+            self.zoom=max(1.,min(5.,self.zoom*(1.25 if e.angleDelta().y()>0 else .8)))
+            after=self.target();self.offset+=point-QPoint(round(after.x()+x*after.width()),round(after.y()+y*after.height()))
+            if self.zoom==1.:self.offset=QPoint()
+            self.start=self.end=self.box=None;self.confirm.setEnabled(False);self.update()
         def mousePressEvent(self,e):
-            if e.button()==Qt.MouseButton.LeftButton and self.target().contains(e.position().toPoint()):
-                self.start=e.position().toPoint();self.end=self.start;self.update()
+            if e.button()==Qt.MouseButton.LeftButton and e.position().y()>55 and self.target().contains(e.position().toPoint()):
+                self.start=e.position().toPoint();self.end=self.start;self.dragging=True;self.box=None;self.confirm.setEnabled(False);self.update()
         def mouseMoveEvent(self,e):
-            if self.start is not None:self.end=e.position().toPoint();self.update()
+            if self.dragging:self.end=e.position().toPoint();self.update()
         def mouseReleaseEvent(self,e):
-            if self.start is None:return
-            t=self.target();r=QRect(self.start,e.position().toPoint()).normalized().intersected(t)
+            if not self.dragging:return
+            self.dragging=False;self.end=e.position().toPoint();t=self.target()
+            r=QRect(self.start,self.end).normalized().intersected(t).intersected(QRect(0,55,self.width(),self.height()-55))
             if r.width()<4 or r.height()<4:self.start=None;self.update();return
-            self.box=(int((r.left()-t.left())*self.image.width/t.width()),int((r.top()-t.top())*self.image.height/t.height()),
+            self.start=r.topLeft();self.end=r.bottomRight()
+            self.box=(max(0,int((r.left()-t.left())*self.image.width/t.width())),max(0,int((r.top()-t.top())*self.image.height/t.height())),
                       min(self.image.width,round((r.right()+1-t.left())*self.image.width/t.width())),min(self.image.height,round((r.bottom()+1-t.top())*self.image.height/t.height())))
-            self.accept()
+            self.confirm.setEnabled(self.box[2]>self.box[0] and self.box[3]>self.box[1]);self.update()
+            self.help.setText(tr("Região selecionada: ")+f"{self.box[2]-self.box[0]} × {self.box[3]-self.box[1]} px")
+        def confirm_box(self):
+            if self.confirm.isEnabled():self.accept()
+        def keyPressEvent(self,e):
+            if e.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):self.confirm_box()
+            else:super().keyPressEvent(e)
     class Hotkeys(QAbstractNativeEventFilter):
         def __init__(self,owner):
             super().__init__();self.owner=owner;self.ids=[];self.xkeys=None
@@ -99,7 +125,7 @@ def gui(smoke=False):
                     QTimer.singleShot(0,fn);return True,0
             return False,0
     def button(text,fn,accent=False):
-        b=QPushButton(text);b.clicked.connect(fn)
+        b=QPushButton(tr(text));b.setAccessibleName(tr(text));b.clicked.connect(lambda checked=False:fn())
         if accent:b.setObjectName("primary")
         return b
     class Bar(QWidget):
@@ -109,46 +135,130 @@ def gui(smoke=False):
             box=QVBoxLayout(self);self.status=QLabel("●  Sessão em andamento");self.status.setObjectName("live");box.addWidget(self.status)
             row=QHBoxLayout();self.print=button("Tela",lambda:owner.capture(False));self.region=button("Região",lambda:owner.capture(True))
             for b in (self.print,self.region,button("Web",owner.web_dialog),button("Observação",owner.note),button("Ocultar",owner.toggle),button("Encerrar",owner.end,True)):row.addWidget(b)
-            box.addLayout(row);box.addWidget(QLabel("Ctrl+Shift+F9 Tela  ·  F10 Região  ·  F11 Barra  ·  F7 Nota  ·  F8 Encerrar"))
-        def closeEvent(self,e):e.ignore();self.hide()
+            box.addLayout(row);self.keys=QLabel("Ctrl+Shift+F9 Tela  ·  F10 Região  ·  F11 Barra  ·  F7 Nota  ·  F8 Encerrar");self.keys.setWordWrap(True);box.addWidget(self.keys)
+        def closeEvent(self,e):e.ignore();self.owner.hide_controls()
     class Window(QWidget):
         def __init__(self):
-            super().__init__();self.setWindowTitle("Evidence "+VERSION);self.resize(900,745);self.s=None;self.rec=None;self.busy=False;self.web_active=False;self.anchors=None
+            super().__init__();self.setWindowTitle("Evidence "+VERSION);self.resize(880,700);self.s=None;self.rec=None;self.busy=False;self.web_active=False;self.anchors=None
             self.hot=Hotkeys(self);QApplication.instance().installNativeEventFilter(self.hot);self.bar=Bar(self)
             self.timer=QTimer(self);self.timer.timeout.connect(self.tick)
-            l=QVBoxLayout(self);l.setContentsMargins(28,24,28,24);l.setSpacing(14)
-            head=QLabel("Evidence  /  "+VERSION);head.setObjectName("heading");l.addWidget(head)
-            l.addWidget(QLabel("Aquisição e preservação de evidências digitais  ·  Processamento local"))
-            self.form=QWidget();f=QFormLayout(self.form);f.setVerticalSpacing(12)
-            self.mode=QComboBox();self.mode.addItem("Capturas de tela","prints");self.mode.addItem("Gravação contínua (sem áudio)","video");self.mode.addItem("Sessão híbrida (sem áudio)","hibrido")
-            self.mode.addItem("Páginas web (FreeTSA / arquivos web)","web");self.mode.setCurrentIndex(2)
-            self.operator=QLineEdit(prefs.get("operator",""));self.case=QLineEdit();self.desc=QPlainTextEdit();self.desc.setPlaceholderText("O que será documentado?");self.desc.setMaximumHeight(95)
+            self.setMinimumSize(580,480)
+            l=QVBoxLayout(self);l.setContentsMargins(20,16,20,16);l.setSpacing(10)
+            header=QHBoxLayout();head=QLabel("Evidence");head.setObjectName("heading");header.addWidget(head)
+            header.addStretch();version=QLabel(VERSION+" · "+tr("Candidata"));version.setObjectName("muted");header.addWidget(version);l.addLayout(header)
+            nav=QHBoxLayout();self.nav=QButtonGroup(self);self.nav.setExclusive(True)
+            self.pages=QStackedWidget()
+            for i,label in enumerate(("Início","Sessões","Verificar","Ajustes")):
+                b=button(label,lambda n=i:self.navigate(n));b.setCheckable(True);self.nav.addButton(b,i);nav.addWidget(b)
+            self.nav.button(0).setChecked(True);l.addLayout(nav);l.addWidget(self.pages,1)
+            home=QWidget();hl=QVBoxLayout(home);hl.setContentsMargins(0,0,0,0)
+            scroll=QScrollArea();scroll.setWidgetResizable(True);hl.addWidget(scroll,1)
+            content=QWidget();scroll.setWidget(content);body=QVBoxLayout(content);body.setContentsMargins(4,4,8,4)
+            def section(text):
+                x=QLabel(tr(text));x.setObjectName("section");body.addWidget(x)
+            section("Nova coleta")
+            self.form=QWidget();form=QVBoxLayout(self.form);form.setContentsMargins(0,0,0,0);body.addWidget(self.form)
+            self.mode=QComboBox()
+            modes=[("Capturas de tela","prints","Imagens avulsas"),("Gravação contínua (sem áudio)","video","Vídeo MP4"),("Sessão híbrida (sem áudio)","hibrido","Vídeo e imagens"),("Páginas web (FreeTSA / arquivos web)","web","URL pública ou arquivo web")]
+            self.modecards=QButtonGroup(self);self.modecards.setExclusive(True)
+            for i in range(0,4,2):
+                row=QHBoxLayout()
+                for j,(title,value,sub) in enumerate(modes[i:i+2],i):
+                    self.mode.addItem(tr(title),value)
+                    b=button(title,lambda k=j:self.mode.setCurrentIndex(k));b.setText(tr(title)+"\n"+tr(sub));b.setToolTip(tr(sub));b.setCheckable(True);self.modecards.addButton(b,j);row.addWidget(b,1)
+                form.addLayout(row)
+            self.modecards.button(0).setChecked(True)
+            self.operator=QLineEdit(prefs.get("operator",""));self.case=QLineEdit();self.desc=QPlainTextEdit();self.desc.setPlaceholderText(tr("O que será documentado?"));self.desc.setMaximumHeight(72)
             self.dest=QLineEdit(prefs.get("dest",str(Path.home())));dr=QHBoxLayout();dr.addWidget(self.dest);dr.addWidget(button("Escolher…",self.choose))
-            self.context=QCheckBox("Preservar também a tela integral ao capturar região");self.context.setChecked(prefs.get("context",False))
-            self.mp4=QLabel("MP4 gerado automaticamente ao encerrar (sem áudio)");self.mp4.setToolTip("Reúne os segmentos MKV em um único MP4, sem recodificação. Os segmentos originais e seus hashes são preservados.")
-            self.tsa=QCheckBox("Certificação temporal FreeTSA (internet)");self.tsa.setChecked(prefs.get("freetsa",True))
-            self.ots=QCheckBox("Bitcoin / OpenTimestamps (opcional; pode demorar)");self.ots.setChecked(prefs.get("bitcoin_optional",False))
-            self.ntp=QCheckBox("Consultar referências públicas de horário NTP");self.ntp.setChecked(prefs.get("ntp",True))
-            self.sign=QCheckBox("Assinar PDF ao encerrar (FreeTSA; solicitar certificado)");self.sign.setChecked(prefs.get("sign",True))
-            self.mode.currentIndexChanged.connect(lambda _:self.options())
-            f.addRow("Modalidade",self.mode);f.addRow("Responsável",self.operator);f.addRow("Caso / processo",self.case);f.addRow("Finalidade",self.desc);f.addRow("Pasta do caso",dr);f.addRow("",self.context);f.addRow("",self.mp4);f.addRow("",self.tsa);f.addRow("",self.ots);f.addRow("",self.ntp);f.addRow("",self.sign);l.addWidget(self.form);self.options()
-            warn=QLabel("A coleta abrange todos os monitores. Feche informações alheias ao caso. A ancoragem envia compromissos criptográficos, não imagens. Com FreeTSA e assinatura marcadas, o certificado será solicitado ao encerrar. Bitcoin é opcional.");warn.setWordWrap(True);warn.setObjectName("warning");l.addWidget(warn)
-            self.startbtn=button("Iniciar sessão de coleta",self.start,True);l.addWidget(self.startbtn)
-            self.status=QLabel("Pronto para iniciar.");self.status.setWordWrap(True);l.addWidget(self.status)
-            self.history=QListWidget();l.addWidget(self.history,1)
-            row=QHBoxLayout()
+            f=QFormLayout();f.setVerticalSpacing(8)
+            for name,field in (("Responsável",self.operator),("Caso / processo",self.case),("Finalidade",self.desc)):
+                label=QLabel(tr(name));label.setBuddy(field);field.setAccessibleName(tr(name));f.addRow(label,field)
+            self.dest.setAccessibleName(tr("Pasta do caso"));f.addRow(tr("Pasta do caso"),dr);form.addLayout(f)
+            self.context=QCheckBox(tr("Preservar também a tela integral ao capturar região"));self.context.setChecked(prefs.get("context",False))
+            self.mp4=QLabel(tr("MP4 gerado automaticamente ao encerrar (sem áudio)"));self.mp4.setWordWrap(True)
+            self.tsa=QCheckBox(tr("Certificação temporal FreeTSA (internet)"));self.tsa.setChecked(prefs.get("freetsa",True))
+            self.ots=QCheckBox(tr("Bitcoin / OpenTimestamps (opcional; pode demorar)"));self.ots.setChecked(prefs.get("bitcoin_optional",False))
+            self.ntp=QCheckBox(tr("Consultar referências públicas de horário NTP"));self.ntp.setChecked(prefs.get("ntp",True))
+            self.sign=QCheckBox(tr("Assinar PDF ao encerrar (FreeTSA; solicitar certificado)"));self.sign.setChecked(prefs.get("sign",True))
+            self.profile=QComboBox()
+            for t in ("Recomendado · FreeTSA e assinatura","Local · sem consultas externas","Personalizado"):self.profile.addItem(tr(t))
+            form.addWidget(QLabel(tr("Perfil de certificação")));form.addWidget(self.profile)
+            self.advanced=QWidget();adv=QVBoxLayout(self.advanced);adv.setContentsMargins(5,0,0,0)
+            for widget in (self.tsa,self.sign,self.ntp,self.ots,self.context,self.mp4):adv.addWidget(widget)
+            self.advancedbtn=button("Opções avançadas",lambda:self.advanced.setVisible(self.advancedbtn.isChecked()));self.advancedbtn.setCheckable(True);form.addWidget(self.advancedbtn);form.addWidget(self.advanced)
+            self.advanced.hide()
+            self.profile.currentIndexChanged.connect(self.select_profile)
+            for cb in (self.tsa,self.sign,self.ntp,self.ots):cb.toggled.connect(self.sync_profile)
+            self.sync_profile()
+            self.mode.currentIndexChanged.connect(lambda i:(self.modecards.button(i).setChecked(True),self.options()))
+            self.options()
+            warn=QLabel(tr("A captura de tela inclui todos os monitores. A certificação temporal envia hashes; captura web remota envia a URL pública."));warn.setWordWrap(True);warn.setObjectName("warning");body.addWidget(warn);body.addStretch()
+            self.status=QLabel(tr("Pronto para iniciar."));self.status.setWordWrap(True);hl.addWidget(self.status)
+            self.startbtn=button("Iniciar sessão de coleta",self.start,True);hl.addWidget(self.startbtn)
+            self.restorebtn=button("Restaurar controles da coleta",self.restore_controls,True);hl.addWidget(self.restorebtn);self.restorebtn.hide()
+            self.pages.addWidget(home)
+            self.sessionspage=QWidget();self.sessionlayout=QVBoxLayout(self.sessionspage);self.pages.addWidget(self.sessionspage)
+            from verifier_gui import dialog
+            self.verifier=dialog(self,embedded=True);self.pages.addWidget(self.verifier)
+            settings=QWidget();sl=QVBoxLayout(settings)
+            title=QLabel(tr("Preferências e ferramentas"));title.setObjectName("section");sl.addWidget(title)
+            self.themeselect=QComboBox()
+            for label,value in (("Sistema","system"),("Claro","light"),("Escuro","dark")):self.themeselect.addItem(tr(label),value)
+            self.themeselect.setCurrentIndex(max(0,self.themeselect.findData(prefs.get("theme","system"))));self.themeselect.currentIndexChanged.connect(self.set_theme)
+            sl.addWidget(QLabel(tr("Aparência")));sl.addWidget(self.themeselect)
             self.recoverbtn=button("Recuperar sessão interrompida",self.recover)
             self.verifybtn=button("Verificar pasta / ZIP",self.verify_dialog)
-            self.sealbtn=button("Central de sessões",self.central)
+            self.sealbtn=button("Central de sessões",lambda:self.navigate(1))
             self.oldseal=button("Selagem avulsa / anterior",self.seal_dialog)
-            for b in (self.recoverbtn,self.verifybtn,self.sealbtn,self.oldseal):row.addWidget(b)
-            l.addLayout(row)
             self.updatebtn=button("Verificar atualizações",self.check_updates)
-            updates_row=QHBoxLayout();updates_row.addWidget(button("Verificar PDF sem dossiê",self.verify_pdf_standalone));updates_row.addWidget(button("Verificador independente",self.independent));updates_row.addWidget(self.updatebtn);l.addLayout(updates_row)
-            tools_row=QHBoxLayout();tools_row.addWidget(button("Diagnóstico / dependências",self.diagnostics));tools_row.addWidget(button("Português / English",self.language));l.addLayout(tools_row)
+            for b in (self.recoverbtn,self.oldseal,self.updatebtn,button("Diagnóstico / dependências",self.diagnostics),button("Português / English",self.language)):sl.addWidget(b)
+            self.history=QListWidget();self.history.setAccessibleName(tr("Eventos da última sessão"));sl.addWidget(QLabel(tr("Eventos da última sessão")));sl.addWidget(self.history,1)
+            self.pages.addWidget(settings)
+            self.tray=None
+            if QSystemTrayIcon.isSystemTrayAvailable():
+                self.tray=QSystemTrayIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon),self)
+                menu=QMenu(self);menu.addAction(tr("Restaurar controles da coleta"),self.restore_controls);menu.addAction(tr("Encerrar"),lambda:self.end())
+                self.tray.setContextMenu(menu);self.tray.activated.connect(lambda reason:self.restore_controls() if self.s and reason==QSystemTrayIcon.ActivationReason.Trigger else None)
             apply(self);apply(self.bar)
             self.update_active=False
             if not smoke:QTimer.singleShot(1500,lambda:self.check_updates(automatic=True))
+        def navigate(self,index):
+            if self.s:return
+            if index==1:
+                while self.sessionlayout.count():
+                    item=self.sessionlayout.takeAt(0)
+                    if item.widget():item.widget().deleteLater()
+                self.sessionlayout.addWidget(self.central(embedded=True))
+            self.nav.button(index).setChecked(True);self.pages.setCurrentIndex(index)
+        def select_profile(self,index):
+            if index==2:return
+            for cb,val in zip((self.tsa,self.sign,self.ntp,self.ots),(index==0,index==0,index==0,False)):
+                prev=cb.blockSignals(True);cb.setChecked(val);cb.blockSignals(prev)
+        def sync_profile(self,*_):
+            vals=tuple(c.isChecked() for c in (self.tsa,self.sign,self.ntp,self.ots))
+            idx=0 if vals==(True,True,True,False) else 1 if not any(vals) else 2
+            old=self.profile.blockSignals(True);self.profile.setCurrentIndex(idx);self.profile.blockSignals(old)
+        def set_theme(self,*_):
+            value=self.themeselect.currentData()
+            prefs["theme"]=value
+            try:
+                current=json.loads(config.read_text(encoding="utf-8"))
+            except Exception:current={}
+            current["theme"]=value;atomic(config,json.dumps(current,ensure_ascii=False).encode())
+            theme(QApplication.instance(),value)
+        def restore_controls(self):
+            if not self.s or self.busy:return
+            self.hide();self.bar.show();self.bar.raise_()
+        def hide_controls(self):
+            if not self.s or self.busy:return
+            self.bar.hide()
+            if self.tray is None:
+                self.show();self.raise_();self.restorebtn.show()
+                self.status.setText(tr("Coleta ativa. Restaure os controles para continuar."))
+        def set_active(self,active):
+            for b in self.nav.buttons():b.setEnabled(not active)
+            self.restorebtn.setVisible(active)
+            if self.tray:self.tray.setVisible(active)
         def language(self):
             if self.s or self.update_active:return
             choice,ok=QInputDialog.getItem(self,"Language / Idioma","Interface / Language",["Português","English"],0,False)
@@ -245,6 +355,7 @@ def gui(smoke=False):
             QTimer.singleShot(150,done)
         def options(self):
             self.context.setEnabled(self.mode.currentData() in ("prints","hibrido"));self.mp4.setVisible(requires_mp4(self.mode.currentData()))
+            self.bar.print.setEnabled(self.mode.currentData() in ("prints","hibrido"));self.bar.region.setEnabled(self.mode.currentData() in ("prints","hibrido"))
         def error(self,e):QMessageBox.critical(self,"Evidence",str(e))
         def choose(self):
             p=QFileDialog.getExistingDirectory(self,"Pasta do caso",self.dest.text())
@@ -259,14 +370,15 @@ def gui(smoke=False):
                 if not self.operator.text().strip():raise ValueError("Informe o responsável.")
                 if QMessageBox.question(self,"Confirmar coleta","Iniciar sessão de páginas web? Nenhuma URL será enviada sem confirmação." if mode=="web" else "A sessão pode captar informações de todos os monitores. Iniciar agora?")!=QMessageBox.StandardButton.Yes:return
                 if mode!="web":self.hot.register()
-                atomic(config,json.dumps({"language":os.environ.get("EVIDENCE_LANG","pt"),"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
+                atomic(config,json.dumps({**prefs,"theme":self.themeselect.currentData(),"language":os.environ.get("EVIDENCE_LANG","pt"),"operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
                 self.s=Session.create(dest,mode,self.case.text(),self.operator.text(),self.desc.toPlainText(),rect,organized=True)
+                remember(self.s.root);self.set_active(True)
                 if self.tsa.isChecked() or self.ots.isChecked() or self.ntp.isChecked():
                     self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked(),dual=self.tsa.isChecked());self.anchors.mark(self.s,"inicio")
                 self.rec=Recorder(self.s,rect) if requires_mp4(mode) else None
                 self.history.clear();self.form.setEnabled(False);self.startbtn.setEnabled(False);self.recoverbtn.setEnabled(False);self.verifybtn.setEnabled(False);self.sealbtn.setEnabled(False);self.oldseal.setEnabled(False);self.updatebtn.setEnabled(False)
                 self.bar.print.setEnabled(mode in ("prints","hibrido"));self.bar.region.setEnabled(mode in ("prints","hibrido"))
-                self.bar.resize(550,105);self.bar.move(QApplication.primaryScreen().availableGeometry().topLeft()+QPoint(15,15))
+                self.bar.keys.setVisible(mode!="web");self.bar.resize(550,105);self.bar.move(QApplication.primaryScreen().availableGeometry().topLeft()+QPoint(15,15))
                 self.hide();self.bar.show()
                 self.busy=True
                 QTimer.singleShot(450,self.start_recording)
@@ -275,14 +387,14 @@ def gui(smoke=False):
                     try:self.s.event("falha_gravacao",motivo=str(e));self.s.close()
                     finally:self.s=None
                 if self.anchors:self.anchors.close();self.anchors=None
-                self.hot.close();self.error(e)
+                self.hot.close();self.set_active(False);self.form.setEnabled(True);self.startbtn.setEnabled(True);self.show();self.error(e)
         def start_recording(self):
             try:
                 if self.rec:self.rec.start()
                 self.timer.start(1000);self.busy=False;self.tick()
                 if self.mode.currentData()=="web":self.web_dialog()
             except Exception as e:
-                self.busy=False;self.s.event("falha_gravacao",motivo=str(e));self.error(e);self.end()
+                self.busy=False;self.s.event("falha_gravacao",motivo=str(e));self.error(e);self.end(confirm=False)
         def tick(self):
             if not self.s or self.busy:return
             try:
@@ -293,7 +405,8 @@ def gui(smoke=False):
                 es=self.s.events;elapsed=int((time.monotonic_ns()-self.s.start_ns)/1e9)
                 count=len(captures(es))
                 recording=(" · vídeo ativo (processo)" if not self.rec.closed else " · vídeo encerrado / verifique ocorrências") if self.rec else ""
-                self.bar.status.setText(f"●  {elapsed//60:02d}:{elapsed%60:02d}  ·  {count} captura(s)"+recording)
+                free=shutil.disk_usage(self.s.root).free/(1024**3)
+                self.bar.status.setText(f"●  {elapsed//60:02d}:{elapsed%60:02d}  ·  {count} captura(s)"+recording+f"  ·  {free:.1f} GB livres")
             except Exception as e:
                 self.timer.stop()
                 try:self.s.event("falha_gravacao",motivo=str(e))
@@ -302,13 +415,13 @@ def gui(smoke=False):
                 if self.web_active:
                     current=QApplication.activeModalWidget()
                     if current:current.reject()
-                else:self.end()
+                else:self.end(confirm=False)
         def toggle(self):
             if not self.s or self.busy:return
-            self.bar.setVisible(not self.bar.isVisible())
+            self.hide_controls() if self.bar.isVisible() else self.restore_controls()
         def capture(self,region):
             if not self.s or self.busy or self.mode.currentData() not in ("prints","hibrido"):return
-            self.busy=True;was=self.bar.isVisible();self.bar.hide()
+            self.busy=True;was=self.bar.isVisible();self.bar.hide();self.hide()
             QTimer.singleShot(350,lambda:self.perform_capture(region,was))
         def perform_capture(self,region,was):
             try:
@@ -321,7 +434,7 @@ def gui(smoke=False):
                 size=im.size;box=None
                 if region:
                     d=Region(im)
-                    if not d.exec():self.s.event("falha_captura",motivo="Seleção cancelada");return
+                    if not d.exec():self.s.event("captura_cancelada",motivo="Seleção cancelada pelo operador");return
                     box=d.box
                     context_seq=None
                     if self.context.isChecked():
@@ -340,6 +453,7 @@ def gui(smoke=False):
             finally:
                 self.busy=False
                 if was:self.bar.show()
+                elif self.tray is None:self.show()
                 self.tick()
         def web_dialog(self):
             if not self.s or self.busy or self.web_active:return
@@ -395,7 +509,7 @@ def gui(smoke=False):
             finally:self.web_active=False;self.busy=False;self.tick()
         def note(self):
             if not self.s or self.busy:return
-            self.busy=True;was=self.bar.isVisible();self.bar.hide()
+            self.busy=True;was=self.bar.isVisible();self.bar.hide();self.hide()
             try:
                 dlg=QDialog(None,Qt.WindowType.Dialog|Qt.WindowType.WindowStaysOnTopHint)
                 dlg.setWindowTitle("Evidence · Registrar observação")
@@ -404,8 +518,8 @@ def gui(smoke=False):
                 layout.addWidget(QLabel("O texto será registrado na cadeia de eventos."))
                 field=QPlainTextEdit();field.setPlaceholderText("Descreva o fato observado…");layout.addWidget(field,1)
                 assoc=QComboBox();last=captures(self.s.events)
-                if last:assoc.addItem("Última captura realizada","ultima")
-                if self.mode.currentData()!="video":assoc.addItem("Próxima captura","proxima")
+                for i,event in reversed(list(enumerate(last,1))):assoc.addItem(f"Captura {i:02d} · "+br(acquisition(event)),event["seq"])
+                if self.mode.currentData() in ("prints","hibrido"):assoc.addItem("Próxima captura","proxima")
                 assoc.addItem("Sessão em geral","sessao")
                 if not last:assoc.setCurrentIndex(assoc.count()-1)
                 layout.addWidget(QLabel("Vincular à:"));layout.addWidget(assoc)
@@ -419,11 +533,12 @@ def gui(smoke=False):
                 QTimer.singleShot(0,foreground)
                 if dlg.exec():
                     scope=assoc.currentData()
-                    self.s.event("observacao",texto=field.toPlainText().strip(),vinculo=scope,captura_seq=last[-1]["seq"] if scope=="ultima" else None)
+                    self.s.event("observacao",texto=field.toPlainText().strip(),vinculo="ultima" if isinstance(scope,int) else scope,captura_seq=scope if isinstance(scope,int) else None)
             except Exception as e:self.error(e)
             finally:
                 self.busy=False
                 if was:self.bar.show()
+                elif self.tray is None:self.show()
                 self.tick()
         def review(self,s):
             es=captures(s.events)
@@ -436,14 +551,21 @@ def gui(smoke=False):
                 d=e["dados"]; item=QListWidgetItem(f"Captura {i:02d} · "+("Região" if d.get("regiao_px") else "Tela integral")+" · "+br(acquisition(e)))
                 item.setData(Qt.ItemDataRole.UserRole,e["seq"]);item.setFlags(item.flags()|Qt.ItemFlag.ItemIsUserCheckable)
                 item.setCheckState(Qt.CheckState.Checked);item.setIcon(QIcon(str(s.root/d["arquivo"])));li.addItem(item)
+            count=QLabel();layout.addWidget(count)
+            def refresh_count(*_):count.setText(f"{sum(li.item(i).checkState()==Qt.CheckState.Checked for i in range(li.count()))} / {li.count()} "+tr("selecionadas"))
+            li.itemChanged.connect(refresh_count);refresh_count()
+            row=QHBoxLayout()
+            def select_all(value):
+                for i in range(li.count()):li.item(i).setCheckState(Qt.CheckState.Checked if value else Qt.CheckState.Unchecked)
+            row.addWidget(button("Selecionar todas",lambda:select_all(True)));row.addWidget(button("Desmarcar todas",lambda:select_all(False)));layout.addLayout(row)
             buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Ok|QDialogButtonBox.StandardButton.Cancel)
             buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Gerar relatório")
             buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Incluir todas")
             buttons.accepted.connect(dlg.accept);buttons.rejected.connect(dlg.reject);layout.addWidget(buttons)
             if not dlg.exec():return [e["seq"] for e in es]
             return [li.item(i).data(Qt.ItemDataRole.UserRole) for i in range(li.count()) if li.item(i).checkState()==Qt.CheckState.Checked]
-        def run_job(self,parent,fn):
-            progress=QProgressDialog("Conferindo registros; aguarde…","",0,0,parent)
+        def run_job(self,parent,fn,label="Conferindo registros; aguarde…"):
+            progress=QProgressDialog(tr(label),"",0,0,parent)
             progress.setWindowTitle("Evidence");progress.setWindowModality(Qt.WindowModality.ApplicationModal)
             progress.setCancelButton(None);progress.setWindowFlag(Qt.WindowType.WindowCloseButtonHint,False)
             progress.setMinimumDuration(0);progress.show()
@@ -457,15 +579,16 @@ def gui(smoke=False):
             loop.exec();ticker.stop();worker.join();progress.close()
             if "error" in state:raise state["error"]
             return state["result"]
-        def end(self):
+        def end(self,confirm=True):
             if not self.s or self.busy or self.web_active:return
+            if confirm and QMessageBox.question(self.bar if self.bar.isVisible() else self,tr("Encerrar sessão"),tr("Encerrar a coleta e preparar os arquivos?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
             self.busy=True;self.timer.stop();self.bar.hide();self.hot.close();self.show();self.status.setText("Finalizando mídias e relatórios…");QApplication.processEvents()
             s=self.s
             try:
                 if self.rec and self.rec.proc and not self.rec.closed:self.rec.stop()
                 s.event("fim_coleta")
                 if self.anchors:self.anchors.mark(s,"fim")
-                video_result=self.run_job(self,lambda:finalize_video(s)) if requires_mp4(s.events[0]["dados"]["modo"]) else {"estado":"nao_aplicavel"}
+                video_result=self.run_job(self,lambda:finalize_video(s),"Consolidando vídeo MP4…") if requires_mp4(s.events[0]["dados"]["modo"]) else {"estado":"nao_aplicavel"}
                 s.event("selecao_relatorio",capturas_seq=self.review(s))
                 for n in __import__("core").entries(s.root):
                     if n not in s.registered() and n not in (".lock","Eventos.jsonl"):s.register(n,"artefato_recuperado",observacao="Arquivo sem evento anterior")
@@ -477,10 +600,10 @@ def gui(smoke=False):
                 elif video_result["estado"]=="gerado":
                     extra+="\nVídeo MP4 consolidado e preservado."
                 if self.anchors:
-                    try:self.run_job(self,self.anchors.close)
+                    try:self.run_job(self,self.anchors.close,"Consultando referências temporais…")
                     except Exception as e:extra+="\nConsulta temporal incompleta: "+str(e)
                     finally:self.anchors=None
-                status=publish(s);z=export_zip(s.root)
+                status,z=self.run_job(self,lambda:(publish(s),export_zip(s.root)),"Gerando relatório e pacote de evidências…")
                 organized.present(s.root,seal)
                 remember(s.root)
                 try:
@@ -492,7 +615,8 @@ def gui(smoke=False):
                     elif self.sign.isChecked():extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível."
                 except Exception as e:extra+="\nColeta preservada. Emissão pendente; tente novamente na Central: "+str(e)
                 folder=organized.outer(s.root) or s.root
-                self.status.setText(status+"\n"+str(folder)+extra);QMessageBox.information(self,"Sessão preservada",str(folder)+"\nDocumentos principais na raiz; arquivos técnicos em Auditoria."+extra)
+                self.status.setText(status+"\n"+str(folder)+extra)
+                resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)));rl.addWidget(button("Fechar",resultdlg.accept));resultdlg.exec()
             except Exception as e:
                 self.status.setText("Sessão não publicada integralmente. Use Recuperar ou Verificar: "+str(s.root));self.error(e)
             finally:
@@ -502,11 +626,11 @@ def gui(smoke=False):
                     try:self.anchors.close()
                     except Exception:pass
                     self.anchors=None
-                s.close();self.s=None;self.rec=None;self.busy=False
+                s.close();self.s=None;self.rec=None;self.busy=False;self.set_active(False)
                 self.form.setEnabled(True);self.startbtn.setEnabled(True);self.recoverbtn.setEnabled(True);self.verifybtn.setEnabled(True);self.sealbtn.setEnabled(True);self.oldseal.setEnabled(True);self.updatebtn.setEnabled(True)
                 for ev in s.events:self.history.addItem(f'{ev["local"][11:23]}  ·  {ev["tipo"]}')
-        def recover(self):
-            path=QFileDialog.getExistingDirectory(self,"Selecione pasta EV-… interrompida",self.dest.text())
+        def recover(self,path=None):
+            path=path or QFileDialog.getExistingDirectory(self,"Selecione pasta EV-… interrompida",self.dest.text())
             if not path:return
             s=None
             try:
@@ -514,24 +638,34 @@ def gui(smoke=False):
             except Exception as e:self.error(e)
             finally:
                 if s:s.close()
-        def central(self):
-            dlg=QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(900,600)
+        def central(self,embedded=False):
+            dlg=QWidget(self) if embedded else QDialog(self);dlg.setWindowTitle("Central de sessões — Evidence");dlg.resize(900,600)
             layout=QVBoxLayout(dlg)
             label=QLabel("Selecione uma sessão. FreeTSA permite emissão assinada sem Bitcoin. A blockchain é opcional.");label.setWordWrap(True);layout.addWidget(label)
+            search=QLineEdit();search.setPlaceholderText(tr("Buscar sessão, caso ou pasta…"));layout.addWidget(search)
+            statefilter=QComboBox();statefilter.addItems([tr(x) for x in ("Todas as sessões","Encerradas","Interrompidas")]);layout.addWidget(statefilter)
             li=QListWidget();layout.addWidget(li,1)
             details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(200);layout.addWidget(details)
             def fill():
                 current=li.currentItem();prior=current.data(Qt.ItemDataRole.UserRole) if current else None
                 li.clear()
-                for r in known():
+                for r in reversed(known()):
                     if not r.is_dir():continue
                     try:
-                        state=finalizacao.status(r)
+                        ev,_=__import__("core").parse_log((r/"Eventos.jsonl").read_bytes())
+                        state=finalizacao.status(r) if ev[-1]["tipo"] in ("encerramento","encerramento_recuperado") else "Sessão interrompida · recuperar"
                         acquired,emissions=finalizacao.session_versions(r)
                         versions=", ".join(sorted({e.get("versao_emissao","Anterior à 2.4.1 (não registrada)") for e in emissions})) or "Ainda não emitido"
                         state+=f"\nAquisição {acquired} | Emissão {versions}"
                     except Exception as e:state="Erro: "+str(e)
-                    item=QListWidgetItem(r.name+" · "+state+"\n"+str(organized.outer(r) or r));item.setData(Qt.ItemDataRole.UserRole,str(r));li.addItem(item)
+                    try:
+                        ev,_=__import__("core").parse_log((r/"Eventos.jsonl").read_bytes());case=ev[0]["dados"].get("caso","")
+                    except Exception:case=""
+                    desc=(case+" · " if case else "")+r.name+" · "+state+"\n"+str(organized.outer(r) or r)
+                    if search.text().casefold() not in desc.casefold():continue
+                    interrupted=state.startswith("Sessão interrompida")
+                    if statefilter.currentIndex()==1 and interrupted or statefilter.currentIndex()==2 and not interrupted:continue
+                    item=QListWidgetItem(desc);item.setData(Qt.ItemDataRole.UserRole,str(r));li.addItem(item)
                     if str(r)==prior:li.setCurrentItem(item)
                 if li.currentRow()<0 and li.count():li.setCurrentRow(0)
             def selected():
@@ -544,7 +678,7 @@ def gui(smoke=False):
                     acquired,emissions=finalizacao.session_versions(selected())
                     details.setPlainText("FreeTSA: "+{"verificado_rfc3161":"Conferido","sem_comprovante":"Sem comprovante","sem_compromisso":"Sem compromisso","invalido_ou_indisponivel":"Inválido ou indisponível","erro":"Erro"}.get(p.get("rfc3161"),"Sem compromisso")+"\nBitcoin: "+p.get("bitcoin_texto","Não consultado")+"\nAssinatura: "+(str(len(emissions))+" emissão(ões) registrada(s); use Verificar PDF" if emissions else "Ainda não emitida")+"\n"+p.get("detalhes",""))
                 except Exception as e:details.setPlainText(str(e))
-            li.currentItemChanged.connect(lambda *_:show_details())
+            
             def add():
                 path=QFileDialog.getExistingDirectory(dlg,"Selecione dossiê existente",self.dest.text())
                 if path:
@@ -580,10 +714,34 @@ def gui(smoke=False):
                         res=run_job(lambda:finalizacao.verify_final(r,path,network));QMessageBox.information(dlg,"Verificação",json.dumps(res,ensure_ascii=False,indent=2))
                 except Exception as e:self.error(e)
             row=QHBoxLayout()
-            for b in (button("Adicionar dossiê",add),button("Atualizar FreeTSA",lambda:update(False)),button("Emitir PDF (FreeTSA)",lambda:emit("imediato"),True),button("Verificar PDF",check)):row.addWidget(b)
+            addbtn=button("Adicionar dossiê",add);refreshbtn=button("Atualizar FreeTSA",lambda:update(False));emitbtn=button("Emitir PDF (FreeTSA)",lambda:emit("imediato"),True);checkbtn=button("Verificar PDF",check)
+            for b in (addbtn,refreshbtn,emitbtn,checkbtn):row.addWidget(b)
             layout.addLayout(row)
-            optional=QHBoxLayout();optional.addWidget(QLabel("Bitcoin (opcional)"));optional.addWidget(button("Consultar Bitcoin",lambda:update(True)));optional.addWidget(button("Complementar Bitcoin",lambda:emit("bitcoin")));layout.addLayout(optional)
-            fill();dlg.exec()
+            optional=QHBoxLayout();optional.addWidget(QLabel("Bitcoin (opcional)"));btcbtn=button("Consultar Bitcoin",lambda:update(True));compbtn=button("Complementar Bitcoin",lambda:emit("bitcoin"));optional.addWidget(btcbtn);optional.addWidget(compbtn);layout.addLayout(optional)
+            search.textChanged.connect(lambda _:fill())
+            actions=QHBoxLayout()
+            actions.addWidget(button("Abrir pasta",lambda:open_local(organized.outer(selected()) or selected()) if li.currentItem() else None))
+            def recover_selected():
+                if li.currentItem():
+                    r=selected()
+                    if QMessageBox.question(dlg,"Recuperação","Recuperar a sessão selecionada?")==QMessageBox.StandardButton.Yes:self.recover(str(r));fill()
+            recoverbtn=button("Recuperar selecionada",recover_selected);actions.addWidget(recoverbtn);layout.addLayout(actions)
+            def selection_changed(*_):
+                closed=False;valid=False;ready=False
+                if li.currentItem():
+                    try:
+                        ev,_=__import__("core").parse_log((selected()/"Eventos.jsonl").read_bytes());valid=bool(ev);closed=ev[-1]["tipo"] in ("encerramento","encerramento_recuperado")
+                        if closed:ready=finalizacao.collection_progress(selected())["estado"]==finalizacao.READY
+                    except Exception:pass
+                for b in (refreshbtn,emitbtn,checkbtn,btcbtn):b.setEnabled(valid and closed)
+                compbtn.setEnabled(ready);recoverbtn.setEnabled(valid and not closed)
+                if not li.currentItem():details.clear()
+                elif valid and not closed:details.setPlainText("Sessão interrompida. Use Recuperar selecionada.")
+                else:show_details()
+            li.currentItemChanged.connect(selection_changed);statefilter.currentIndexChanged.connect(lambda _:fill())
+            fill();selection_changed();apply(dlg)
+            if embedded:return dlg
+            dlg.exec()
         def seal_dialog(self):
             path=QFileDialog.getExistingDirectory(self,"Pasta original do dossiê",self.dest.text())
             if not path:return
@@ -657,23 +815,13 @@ def gui(smoke=False):
     icon=Path(__file__).with_name("Evidence.ico")
     if icon.is_file():app.setWindowIcon(QIcon(str(icon)))
     app.setQuitOnLastWindowClosed(False)
-    app.setStyle("Fusion")
-    app.setStyleSheet("""
-    QWidget { background:#f3f5f7; color:#18354c; font: 11pt 'Segoe UI'; }
-    QLabel#heading { font-size:28pt; font-weight:700; color:#18354c; }
-    QLabel#warning { background:#f8eee4; border:1px solid #d6ad8d; padding:9px; border-radius:6px; }
-    QLabel#live { color:#ad3636; font-weight:700; font-size:13pt; }
-    QLineEdit,QPlainTextEdit,QComboBox,QListWidget { background:white; border:1px solid #b9c7d1; border-radius:5px; padding:7px; selection-background-color:#a66a42; }
-    QPushButton { background:white; border:1px solid #b9c7d1; border-radius:5px; padding:9px 15px; font-weight:600; }
-    QPushButton:hover { border-color:#a66a42; background:#f8eee4; }
-    QPushButton#primary { background:#18354c; color:white; border:1px solid #18354c; padding:12px; }
-    QPushButton:disabled { color:#8b97a0; background:#e2e6e9; }
-    """)
+    theme(app,prefs.get("theme","system"))
     lock=None
     try:
         if not smoke:lock=Lock(state_dir()/".app.lock")
         w=Window();w.show()
-        if smoke:QTimer.singleShot(80,app.quit)
+        if test_hook:QTimer.singleShot(0,lambda:test_hook(w))
+        if smoke and not test_hook:QTimer.singleShot(80,app.quit)
         return app.exec()
     except Exception as e:
         QMessageBox.critical(None,"Evidence",str(e));return 1
