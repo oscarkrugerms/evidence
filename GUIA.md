@@ -1,4 +1,4 @@
-# Evidence 3.1.1 — Guia rápido / Quick start
+# Evidence 3.2.0 — Guia rápido / Quick start
 
 ## Português
 

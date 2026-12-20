@@ -1,3 +1,10 @@
+## 3.2.0 — candidata
+
+- Nova organização da interface, perfis e temas.
+- Seleção de região confirmável; recuperação dos controles; notas em qualquer captura já registrada.
+- Central pesquisável, verificação unificada e proteção contra exportação de resultado obsoleto.
+- Homologação física Windows / Mint pendente. Nenhuma atualização estável publicada.
+
 # Evidence 3.1.1 — candidata (homologação física pendente)
 
 - EVD-01: emissão de sessão recuperada sem alegar continuidade do MP4.

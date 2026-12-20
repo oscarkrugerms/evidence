@@ -2,7 +2,7 @@ name: Evidence Linux Mint (base Ubuntu 24.04)
 on:
   workflow_dispatch:
   push:
-    branches: [main, candidate/3.1.1]
+    branches: [main, candidate/3.1.1, candidate/3.2.0]
     paths:
       - '*.py'
       - '*.txt'
@@ -32,7 +32,8 @@ jobs:
           python -m unittest discover -s tests -v
           QT_QPA_PLATFORM=offscreen python start_gui.py --smoke
           QT_QPA_PLATFORM=offscreen python start_gui.py --verificador --smoke
-          xvfb-run -a python -m unittest discover -s tests -p test_evidence_v310.py -v
+          # Keep Xvfb alive without resetting between short-lived X11 clients.
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -m unittest discover -s tests -p test_evidence_v310.py -v
       - run: python installer/build_linux.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

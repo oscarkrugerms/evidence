@@ -113,12 +113,24 @@ def export_verification(result,directory):
 
 
 def verification_summary(result):
+    if "verificacao_local" in result:
+        local=result["verificacao_local"]
+        if isinstance(local,dict):
+            # Legacy transport ZIPs contain a signed PDF and its media;
+            # preserve their individual verification results and scope.
+            return verification_summary(local)
+        # core.verify / organized.verify_presentation return a scoped,
+        # human-readable result, not a signature-validation result.
+        return ("Conferência local de integridade: "+str(local)
+                +"\nAssinatura criptográfica: não conferida nesta modalidade."
+                +"\nCertificação temporal externa: não conferida nesta modalidade.")
     rows=["Assinatura criptográfica: "+("conferida" if result.get("assinatura",{}).get("assinatura_criptografica") else "não conferida"),
           "Manifesto e cadeia: "+str(result.get("manifesto_e_cadeia_incorporados","não conferidos")),
           "Originais: "+str(result.get("arquivos_originais","não conferidos")),
           "MP4: "+str(result.get("mp4","não conferido")),
           "RFC 3161 coleta: "+str(result.get("rfc3161_coleta",{}).get("estado","não conferido")),
           "Confiança ICP-Brasil/revogação do certificado pessoal: consulte ITI VALIDAR e o resultado técnico."]
+    if result.get("dossie_transporte"):rows.append(str(result["dossie_transporte"]))
     return "\n".join(rows)
 
 def export_verification_pdf(result,directory):
