@@ -45,7 +45,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg openssl
+          sudo apt-get install -y ffmpeg openssl libegl1 libgl1 libxcb-cursor0
       - name: Validar ferramentas
         run: |
           ffmpeg -version

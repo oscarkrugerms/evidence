@@ -4,7 +4,7 @@
 
 Aplicativo local para aquisição, preservação e documentação de evidências digitais no Windows 11 x64 e Linux Mint 22.3 XFCE x64 (X11).
 
-**Versão atual:** 3.1.1 — candidata; homologação física Windows e Linux Mint pendente.
+**Versão atual:** 3.2.1 — candidata; homologação física Windows e Linux Mint pendente.
 
 ## Recursos
 
@@ -15,6 +15,18 @@ Aplicativo local para aquisição, preservação e documentação de evidências
 - PDF imediato assinado após FreeTSA conferido, sem esperar Bitcoin; PDF complementar com vínculo SHA-256 ao anterior, recuperação e verificador independente.
 
 O programa não instala serviço residente, não exige assinatura mensal e não envia os arquivos de evidência aos servidores de ancoragem. O serviço público gratuito não possui SLA; a confirmação depende de terceiros e da blockchain. A verificação por APIs públicas não equivale à validação da rede por nó Bitcoin próprio. A assinatura digital e a ancoragem não autenticam, isoladamente, a origem do conteúdo exibido.
+
+## Novidades 3.2.1
+
+- Destino explícito, Central e Verificador navegáveis em janelas menores, relatório com títulos vinculados ao texto e acesso direto aos arquivos locais preservados.
+- Interface em português brasileiro, sem seletor de idioma.
+- Atualização automática permanece bloqueada até existir chave pública autenticada e manifesto assinado.
+
+## Novidades 3.2.0
+
+- Navegação Início / Sessões / Verificar / Ajustes, perfis de certificação e tema claro/escuro/sistema.
+- Região com zoom e confirmação; observações vinculáveis a capturas anteriores; controles restauráveis mesmo sem bandeja.
+- Verificador unificado com arrastar arquivos, invalidação de resultados antigos e seleção de ZIP correspondente.
 
 ## Novidades 3.1.1
 
@@ -38,10 +50,10 @@ release para instalação manual. Veja [SECURITY.md](SECURITY.md).
 
 Evidence é gratuito e não requer conta. A distribuição Windows x64 e Linux Mint XFCE x64 está em homologação.
 
-- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.1.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
+- **Instalador Windows:** quando publicado nos [Releases](https://github.com/oscarkrugerms/evidence/releases), baixe o arquivo `Evidence-3.2.1-win64-setup.exe` e confira seu SHA-256. Inclui Python e dependências Python. Não exige instalação de Python no sistema. Sem assinatura de código do instalador; o Windows pode exibir aviso de editor desconhecido.
 - **OpenSSL 3.x:** necessário para RFC 3161. Evidence localiza o OpenSSL do Git for Windows (instalação padrão) ou no PATH; instale [Git for Windows](https://gitforwindows.org/) gratuitamente caso necessário. Não altera o repositório de certificados do Windows. Sem OpenSSL, captura e fluxo Bitcoin continuam disponíveis.
 - **FFmpeg/FFprobe:** para gravação, instale a partir de [ffmpeg.org/download.html](https://ffmpeg.org/download.html) e mantenha ambos no PATH ou em `%LOCALAPPDATA%/FFmpeg`. Não são incluídos no instalador. Capturas de tela funcionam sem eles.
-- **Atualizações:** a partir da 2.5.0, o Evidence consulta releases estáveis ao abrir e pelo botão Verificar atualizações. Com sua autorização, baixa o instalador x64 e o SHA256SUMS.txt da release oficial, confere tamanho e SHA-256 (também o digest do GitHub, quando presente), fecha o processo e, nas versões antigas, o launcher, instala com backup e reabre. Sem reinicialização do Windows e sem serviço em segundo plano. Instale a 2.5.0 manualmente uma única vez para habilitar esse fluxo. Se não houver os dois arquivos oficiais, a consulta manual oferece o link para a release. O hash protege contra corrupção e trocas inconsistentes, mas não substitui assinatura de código independente; confia-se na conta do mantenedor e no GitHub.
+- **Atualizações:** o Evidence consulta apenas releases estáveis. A instalação integrada exige manifesto SHA-256 assinado em Ed25519, chave pública confiável provisionada independentemente, tamanho e hash do pacote conferidos (e digest GitHub quando disponível). Sem essa chave ou assinatura, oferece instalação manual pela release oficial. O manifesto e o hash não equivalem a Authenticode; não desative o Smart App Control. Veja [SECURITY.md](SECURITY.md).
 - **Desinstalação:** pela lista de aplicativos do Windows, para instalações realizadas pelo EXE. O desinstalador arquiva os arquivos do programa; não apaga dossiês, preferências ou o ambiente virtual anterior.
 
 ### Instalação a partir do código
@@ -131,7 +143,7 @@ Gravações contínuas e sessões híbridas sempre tentam gerar o MP4 ao encerra
 - Registro HTTP/TLS explícito e redirecionamentos da navegação principal; preservação de PDFs remotos, certificados e artefatos web sem reescrita. Verificação criptográfica conservadora, com reconhecimento de CMS e tokens RFC3161; serviço remoto real precisa de homologação.
 - Marcos de cinco minutos, além de início, fim e capturas limitadas por intervalo; relatório de desvios do relógio local.
 - OCSP assinado quando disponível, complemento à CRL. Verificador independente no menu Iniciar, também com `Verificador-Evidence.cmd`, conferindo PDF/ZIP/MP4 e exportando relatório HTML ou PDF.
-- Diagnóstico de dependências, interface principal e verificador com opção de rótulos em inglês, guia bilíngue. Relatórios e parte das mensagens continuam em português.
+- Diagnóstico de dependências. A opção histórica de inglês parcial foi removida na 3.2.1; interface e relatórios em português.
 - Site estático em docs/index.html (a publicação pelo GitHub Pages depende de habilitar Pages).
 
 A distribuição inclui o runtime Python, incluindo Playwright, mas ainda depende de Edge instalado para captura integral, FFmpeg/FFprobe para vídeo e OpenSSL CLI para verificação temporal. Não redistribui os binários externos. O recurso de captura integral tem limites de dimensões e carregamento; HTML/WACZ são importações externas, não automação de extensões. Não alegamos PAdES-LT/LTA: veja o estudo e o modelo de confiança.
@@ -149,14 +161,14 @@ sudo apt update
 sudo apt install -y python3 python3-venv ffmpeg openssl unzip curl libxcb-cursor0 libegl1 libgl1 xdg-user-dirs
 ```
 
-Na pasta de download, obtenha **Evidence-3.1.1-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
+Na pasta de download, obtenha **Evidence-3.2.1-linux-x64.zip** e **SHA256SUMS-linux.txt** da mesma release oficial; a release pode ainda estar em homologação. Verifique antes de extrair:
 
 ```bash
 sha256sum -c SHA256SUMS-linux.txt
 # prossiga somente se OK:
-mkdir -p evidence-3.1.1-install
-unzip Evidence-3.1.1-linux-x64.zip -d evidence-3.1.1-install
-cd evidence-3.1.1-install
+mkdir -p evidence-3.2.1-install
+unzip Evidence-3.2.1-linux-x64.zip -d evidence-3.2.1-install
+cd evidence-3.2.1-install
 python3 install_linux.py
 ```
 
@@ -168,7 +180,7 @@ Preferências, índice e logs em `~/.local/share/evidence/state` (ou XDG_DATA_HO
 "${XDG_DATA_HOME:-$HOME/.local/share}/evidence/evidence"
 ```
 
-A atualização integrada valida os assets Linux e seu SHA-256 antes de fechar, instalar e reabrir. Se falhar, abra novamente o atalho; veja `state/Atualizacao.log`. Para reverter à última versão preservada (se existir) ou desinstalar, feche o aplicativo:
+A atualização integrada exige manifesto Ed25519 autenticado, chave pública previamente confiável e SHA-256 dos assets Linux antes de fechar, instalar e reabrir. Se falhar, abra novamente o atalho; veja `state/Atualizacao.log`. Para reverter à última versão preservada (se existir) ou desinstalar, feche o aplicativo:
 
 ```bash
 BASE="${XDG_DATA_HOME:-$HOME/.local/share}/evidence"

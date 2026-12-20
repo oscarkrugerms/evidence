@@ -18,7 +18,7 @@ se possível, uma proposta de correção.
 O projeto verifica integridade em relação ao manifesto e aos compromissos.
 OpenTimestamps e a assinatura digital não provam, isoladamente, que o conteúdo
 exibido era verdadeiro nem que o ambiente de captura era inviolável.
-A linha atual de manutenção é a 3.1.x (candidata). Atualizações usam HTTPS no repositório oficial e SHA-256; o instalador ainda não possui assinatura Authenticode. O manifesto e o instalador são obtidos da mesma conta GitHub, sem assinatura independente. Proteja a conta mantenedora e não instale artefatos de forks.
+A linha atual é 3.2.1 (candidata). Atualizações automáticas exigem manifesto Ed25519 autenticado por chave pública previamente confiável, além de SHA-256 e HTTPS no repositório oficial. A chave oficial ainda não está provisionada; instalação manual permanece disponível. O instalador não possui Authenticode. Não desative políticas de segurança do Windows; proteja a conta mantenedora e não instale artefatos de forks.
 
 Na 2.6.0, a CRL assinada da FreeTSA é consultada durante a emissão, verificada com raiz fixada e data da consulta; indisponibilidade é inconclusiva. Não implica consulta OCSP nem estado de revogação futuro. O verificador portátil OpenSSL verifica a assinatura CMS sem declarar confiança PKI; use o ITI para validação ICP-Brasil.
 
@@ -26,7 +26,7 @@ Na 2.6.0, a CRL assinada da FreeTSA é consultada durante a emissão, verificada
 
 A captura remota exige autorização explícita. Não cole URLs privadas, tokens ou credenciais. O arquivo recebido é tratado como não confiável e preservado sem execução. HTML/WACZ são importados sem extração ou reprodução automática. O navegador Edge/Chromium isolado usa perfil separado, mas não constitui isolamento de rede forense. Resultados criptográficos são condicionais à cobertura, formatos suportados e cadeia verificada. Testes locais não substituem auditoria externa ou homologação Windows com certificados reais.
 
-## Atualizações 3.1.1 (candidata)
+## Atualizações autenticadas (3.1.1 em diante)
 
 Manifesto SHA-256 pode ser assinado com Ed25519 (assinatura binária de 64 bytes).
 A instalação automática exige assinatura válida e chave pública confiável provisionada
