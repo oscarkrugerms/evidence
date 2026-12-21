@@ -1,5 +1,5 @@
 """Opt-in public web acquisition. Preserve untrusted originals without executing them."""
-import hashlib, http.client, ipaddress, io, json, os, re, socket, ssl, tempfile, uuid, zipfile
+import hashlib, http.client, ipaddress, io, json, os, re, socket, ssl, tempfile, uuid, zipfile, time
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit, urlencode, parse_qsl
 from urllib.request import Request, build_opener, ProxyHandler
@@ -27,6 +27,13 @@ def public_url(url, resolve=True):
     if any(not ipaddress.ip_address(i).is_global or ipaddress.ip_address(i).is_multicast for i in ips) or resolve and not ips:
         raise ValueError("Endereço não público")
     return p,ips
+
+def validate_request(session,url,mode):
+    """Audit rejected syntax without recording possibly secret input or sending it."""
+    try:return public_url(url,resolve=False)
+    except (ValueError,TypeError):
+        session.event("falha_web",provedor=mode,motivo="URL recusada na validação local; entrada omitida por privacidade.")
+        raise
 
 def request_capture(url, slow=False):
     public_url(url)
@@ -163,7 +170,7 @@ def _write(s,folder,name,data,kind,**metadata):
     return s.register(p.relative_to(s.root).as_posix(),kind,**metadata)
 
 def remote_collect(s,url,slow=False,fetch=request_capture):
-    public_url(url,resolve=False)
+    validate_request(s,url,"remota")
     s.event("web_solicitada",url=url,provedor=ENDPOINT)
     try:
         raw=fetch(url,slow)
@@ -228,14 +235,47 @@ def collect_metadata(s,url):
     e=_write(s,"Web",ident+"-tls.der",cert,"web_tls",url=url)
     return _write(s,"Web",ident+"-http.json",(canonical(meta)+"\n").encode(),"web_http",url=url,status=meta["status"],referencia_seq=e["seq"])
 
+def dimensions(page):
+    value=page.evaluate("() => ({w: Math.max(document.documentElement.scrollWidth,innerWidth), h: Math.max(document.documentElement.scrollHeight,innerHeight)})")
+    w,h=int(value["w"]),int(value["h"])
+    if not (0<w<=4096 and 0<h<=30000 and w*h<=45000000):
+        raise ValueError("Página excede o limite de captura integral; preserve o HTML/WACZ ou use regiões.")
+    return w,h
+
+def prepare_page(page):
+    """Bounded scroll; neither loaded images nor complete dynamic content guaranteed."""
+    deadline=time.monotonic()+15
+    count=0;stable=0;previous=None
+    while count<40 and time.monotonic()<deadline:
+        w,h=dimensions(page)
+        pos=page.evaluate("() => ({y: scrollY, viewport: innerHeight})")
+        bottom=pos["y"]+pos["viewport"]>=h-2
+        if bottom and previous==(w,h):stable+=1
+        else:stable=0
+        if stable>=2:break
+        previous=(w,h)
+        page.evaluate("() => window.scrollBy(0, Math.max(1, Math.floor(innerHeight * .8)))")
+        count+=1;page.wait_for_timeout(300)
+    page.evaluate("() => window.scrollTo(0,0)")
+    page.wait_for_timeout(300)
+    w,h=dimensions(page)
+    pending=page.evaluate("() => Array.from(document.images).filter(i => !i.complete || (i.currentSrc && i.naturalWidth === 0)).length")
+    return {"passos":count,"estado":"fundo_estavel_observado" if stable>=2 else "limite_atingido",
+            "imagens_pendentes_ou_com_falha":pending,"dimensoes_antes_px":[w,h],
+            "limite_passos":40,"limite_tempo_s":15,"completude":"não garantida"}
+
 def full_page(url):
     """Local, isolated Edge browser profile. Capture all page pixels within limits."""
     public_url(url)
     try:from playwright.sync_api import sync_playwright
     except ImportError as exc:raise RuntimeError("Playwright indisponível; instale a distribuição oficial.") from exc
     from web_proxy import pinned_proxy
+    # Playwright reads this path when launching the driver. Linux installation
+    # always provisions this version's cache; never use another app's browsers.
+    if os.name!="nt":
+        from linux_support import browser_env
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"]=browser_env()["PLAYWRIGHT_BROWSERS_PATH"]
     with pinned_proxy() as proxy, sync_playwright() as p:
-        import os
         browser=p.chromium.launch(**({"channel":"msedge"} if os.name=="nt" else {}),headless=True,chromium_sandbox=True,proxy={"server":proxy,"bypass":"<-loopback>"},args=["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp","--disable-background-networking"])
         try:
             context=browser.new_context(viewport={"width":1365,"height":900},device_scale_factor=1,accept_downloads=False,service_workers="block")
@@ -253,24 +293,27 @@ def full_page(url):
             page=context.new_page()
             response=page.goto(url,wait_until="domcontentloaded",timeout=30000);page.wait_for_timeout(1500)
             public_url(page.url)
-            dimensions=page.evaluate("() => ({w: Math.max(document.documentElement.scrollWidth,innerWidth), h: Math.max(document.documentElement.scrollHeight,innerHeight)})")
-            w,h=int(dimensions["w"]),int(dimensions["h"])
-            if w>4096 or h>30000 or w*h>45000000:raise ValueError("Página excede o limite de captura integral; preserve o HTML/WACZ ou use regiões.")
+            scroll=prepare_page(page)
+            public_url(page.url)
             png=page.screenshot(full_page=True,timeout=20000)
             if len(png)>MAX_PDF:raise ValueError("Imagem integral excessiva")
+            from PIL import Image
+            with Image.open(io.BytesIO(png)) as image:w,h=image.size
+            if not (0<w<=4096 and 0<h<=30000 and w*h<=45000000):raise ValueError("Imagem integral excede o limite")
             redirects=[];request=response.request if response else None
             while request is not None and len(redirects)<32:
                 redirects.append(request.url);request=request.redirected_from
-            meta={"url":url,"url_final":page.url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":("Edge" if os.name=="nt" else "Chromium")+" headless local, perfil isolado, conteúdo renderizado, sem rolagem automática/lazy-load garantido","captura":now()}
+            meta={"url":url,"url_final":page.url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":("Edge" if os.name=="nt" else "Chromium")+" headless local, perfil isolado, conteúdo renderizado; rolagem limitada, completude não garantida","rolagem":scroll,"captura":now()}
             return png,meta
         finally:browser.close()
 
 def collect_full_page(s,url,fetch=full_page):
+    validate_request(s,url,"local")
     s.event("web_solicitada",url=url,provedor="Navegador local")
     try:
         png,meta=fetch(url)
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png)>MAX_PDF:raise ValueError("PNG inválido")
         e=s.capture(png,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
-        _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=meta["status"])
+        _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=meta["status"],**({"rolagem":meta["rolagem"]} if "rolagem" in meta else {}))
         return e
     except Exception as exc:s.event("falha_web",url=url,motivo=str(exc)[:1500]);raise

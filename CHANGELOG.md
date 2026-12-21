@@ -1,3 +1,11 @@
+## 3.2.2 — candidata
+
+- EVD-17/18/19: suíte histórica incluída no pacote, cache de navegador Linux isolado por versão e verificador local independente em shell/Python.
+- EVD-20/21/22/23: apresentação em português, confirmação de encerramento acima da barra, detalhes de verificação roláveis e Enter explícito na seleção de região.
+- EVD-24/25/26: retry limitado para falhas transitórias FreeTSA, escopo de revogação e distinção entre aquisição e referências temporais.
+- EVD-27/28/29: originais remotos intocados, rolagem local limitada com metadados de completude e auditoria de URL recusada sem registrar credenciais.
+- Homologação física permanece pendente; A3, ITI, rede indisponível e atualização autenticada não são aprovados por esta revisão.
+
 ## 3.2.1 — candidata
 
 - EVD-10: destino absoluto existente obrigatório antes de iniciar a coleta.

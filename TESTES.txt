@@ -1,3 +1,8 @@
+Evidence 3.2.2 — candidata; regressão local Linux (Qt offscreen)
+124 testes: 121 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
+EVD-17 a EVD-29: oito novas regressões e teclado de região exercitado no teste histórico.
+Homologação física e CI pendentes; sem release estável.
+
 Evidence 3.2.1 — candidata; regressão local Linux (Qt offscreen)
 116 testes: 113 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
 Quatro regressões adicionais: destino inválido e válido; Central/Verificador em

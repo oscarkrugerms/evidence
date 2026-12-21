@@ -112,6 +112,20 @@ def dialog(parent=None, embedded=False):
     apply(d)
     return d
 
+def result_dialog(parent,result):
+    from PySide6.QtWidgets import QDialog,QVBoxLayout,QPlainTextEdit,QDialogButtonBox
+    from audit import verification_summary
+    d=QDialog(parent);d.setWindowTitle("Verificação do relatório")
+    screen=parent.screen().availableGeometry()
+    d.resize(min(780,screen.width()-40),min(580,screen.height()-60))
+    layout=QVBoxLayout(d)
+    summary=QPlainTextEdit(verification_summary(result));summary.setReadOnly(True)
+    summary.setMaximumHeight(150);layout.addWidget(summary)
+    details=QPlainTextEdit(json.dumps(result,ensure_ascii=False,indent=2));details.setReadOnly(True)
+    layout.addWidget(details,1)
+    buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Close);buttons.rejected.connect(d.reject);layout.addWidget(buttons)
+    return d.exec()
+
 def main(smoke=False):
     from PySide6.QtWidgets import QApplication
     from PySide6.QtCore import QTimer

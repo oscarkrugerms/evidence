@@ -8,6 +8,10 @@ def state_dir():
     p.mkdir(parents=True,exist_ok=True,mode=0o700)
     return p
 
+def browser_env():
+    """Dedicated per-version browser cache; never mutate shared Playwright cache."""
+    return {**os.environ,"PLAYWRIGHT_BROWSERS_PATH":str(Path(__file__).resolve().parent/"browser-runtime")}
+
 def display_name():
     if os.environ.get("XDG_SESSION_TYPE","").lower()=="wayland" or not os.environ.get("DISPLAY"):
         raise RuntimeError("Evidence Linux requer sessão XFCE/X11 (não Wayland).")

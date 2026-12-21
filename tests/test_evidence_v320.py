@@ -35,7 +35,7 @@ def exercise(w):
         w.set_active(True);w.bar.show();w.hide();w.hide_controls()
         assert w.isVisible() or (w.tray and w.tray.isVisible())
         w.restore_controls();assert w.bar.isVisible()
-        QMessageBox.question=lambda *a,**kw:QMessageBox.StandardButton.No
+        QMessageBox.exec=lambda *a,**kw:QMessageBox.StandardButton.No
         w.end();assert w.s is not None
         w.s.close();w.s=None;w.bar.hide();QApplication.instance().exit(0)
     except BaseException:
@@ -67,7 +67,7 @@ def exercise(w):
             t=d.target();a=QPoint(t.x()+t.width()//4,t.y()+t.height()//4);b=QPoint(t.x()+t.width()//2,t.y()+t.height()//2)
             QTest.mousePress(d,Qt.MouseButton.LeftButton,pos=a);QTest.mouseMove(d,b);QTest.mouseRelease(d,Qt.MouseButton.LeftButton,pos=b)
             assert d.confirm.isEnabled() and d.result()==0
-            QTest.mouseClick(d.confirm,Qt.MouseButton.LeftButton)
+            d.cancel.setFocus();QTest.keyClick(d.cancel,Qt.Key.Key_Return)
             return d.result()
         QDialog.exec=select
         w.perform_capture(True,False)
@@ -103,16 +103,16 @@ def exercise(w):
                 assert len(calls)==1
                 assert w.s is s and w.busy
             return QMessageBox.StandardButton.No
-        QMessageBox.question=question
+        QMessageBox.exec=question
         w.end()
         assert not w.busy and w.s is s and len(calls)==1
         def bad_question(*a,**kw):raise RuntimeError('dialog error')
-        QMessageBox.question=bad_question
+        QMessageBox.exec=bad_question
         try:w.end()
         except RuntimeError:pass
         else:raise AssertionError('expected dialog error')
         assert not w.busy and w.s is s
-        QMessageBox.question=lambda *a,**kw:QMessageBox.StandardButton.Yes
+        QMessageBox.exec=lambda *a,**kw:QMessageBox.StandardButton.Yes
         QDialog.exec=lambda self:0
         w.error=lambda e: (_ for _ in ()).throw(e)
         w.end()

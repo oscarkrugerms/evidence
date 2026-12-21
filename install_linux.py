@@ -88,7 +88,9 @@ def main():
             py=dest/"venv/bin/python"
             subprocess.run([str(py),"-m","pip","install","-r",str(dest/"requirements-linux.txt")],check=True)
             subprocess.run([str(py),"-m","pip","check"],check=True)
-            subprocess.run([str(py),"-m","playwright","install","chromium"],check=True)
+            # The installer itself is running from the unpacked source, not dest.
+            browser_env={**os.environ,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browser-runtime")}
+            subprocess.run([str(py),"-m","playwright","install","chromium"],env=browser_env,check=True)
             env={**os.environ,"QT_QPA_PLATFORM":"offscreen"}
             for args in (["--version"],["--smoke"],["--verificador","--smoke"]):
                 subprocess.run([str(py),str(dest/"start_gui.py"),*args],env=env,check=True,timeout=60)
