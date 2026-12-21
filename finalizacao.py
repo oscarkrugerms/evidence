@@ -140,7 +140,7 @@ def collection_progress(root):
     t=tsa.verify(p)
     if t["estado"]==tsa.READY:
         timing=collection_timing(root,t)
-        details.insert(0,"FreeTSA: SHA-256, nonce, assinatura e cadeia conferidos.\n"+timing_text(timing)+"\nRevogação não consultada.")
+        details.insert(0,"FreeTSA: SHA-256, nonce, assinatura e cadeia conferidos.\n"+timing_text(timing)+"\nRevogação atual não consultada nesta verificação do compromisso. Consultas históricas, quando existentes, integram o PDF emitido.")
         text="FreeTSA conferido; emissão imediata disponível. Bitcoin: "+text
     elif t["estado"]!="sem_comprovante":details.insert(0,"FreeTSA: "+str(t.get("detalhe",t["estado"])))
     return {"estado":state,"texto":text,"detalhes":"\n".join(details),"rfc3161":t["estado"],"bitcoin_texto":messages.get(state,text),"tempo":collection_timing(root,t) if t["estado"]==tsa.READY else {}}
@@ -200,6 +200,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
     from xml.sax.saxutils import escape
     from presentation import br
+    from reports import duration_seconds
     styles=getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=22,leading=27,textColor=colors.HexColor("#18354c"),spaceAfter=12))
     styles.add(ParagraphStyle(name="Copper",fontName="Helvetica-Bold",fontSize=13,leading=17,textColor=colors.HexColor("#a66a42"),spaceBefore=9,spaceAfter=4,keepWithNext=True))
@@ -220,8 +221,8 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
         if "altura" in r:rows.extend([("Altura do bloco",r["altura"]),("Hash do bloco",r["bloco"]),("Horário do cabeçalho UTC",r["horario_bloco_utc"]),("Confirmações (mínimo)",r["confirmacoes"]),("Fontes","blockstream.info e mempool.space")])
         t=r.get("rfc3161",{})
         if t.get("estado")==tsa.READY:
-            rows.extend([("FreeTSA / RFC 3161","Carimbo temporal validado criptograficamente: hash, nonce, CMS e cadeia fixada"),("genTime UTC",t["gen_time_utc"]),("Horário local / intervalo",timing_text(target_timing(root,k,t))),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",t.get("precisao_declarada","")),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação",executive.get("crl_text","Não consultada") if executive else "Não consultada")])
-        else:rows.append(("FreeTSA",t.get("estado","Não solicitado")))
+            rows.extend([("FreeTSA / RFC 3161","Carimbo temporal validado criptograficamente: hash, nonce, CMS e cadeia fixada"),("genTime UTC",t["gen_time_utc"]),("Horário local / intervalo",timing_text(target_timing(root,k,t))),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",("Não especificada pelo serviço" if t.get("precisao_declarada","").lower() in ("","unspecified") else t["precisao_declarada"])),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação",executive.get("crl_text","Não consultada") if executive else "Não consultada")])
+        else:rows.append(("FreeTSA",{"sem_comprovante":"Sem comprovante","erro":"Falha na consulta","invalido_ou_indisponivel":"Comprovante inválido ou indisponível"}.get(t.get("estado"),"Não conferido ou não solicitado")))
         story.append(table(rows))
     if "Pacote-evidencias.json" in attachment_data:
         z=json.loads(attachment_data["Pacote-evidencias.json"])
@@ -240,7 +241,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     for name,h in env.get("codigo_sha256",{}).items():story.append(p(name+" - "+h))
     for e in events:
         d=e["dados"]
-        if "arquivo" in d:story.append(p(f'{d["arquivo"]} | {d["bytes"]} bytes | SHA-256 {d["sha256"]}'+(f' | duração {d["duracao_s"]} s' if "duracao_s" in d else "")+(f" | dimensões {d.get('dimensoes_px')} | região {d.get('regiao_px')} | método {d.get('metodo','não registrado')}" if e["tipo"]=="captura" else "")))
+        if "arquivo" in d:story.append(p(f'{d["arquivo"]} | {d["bytes"]} bytes | SHA-256 {d["sha256"]}'+(f' | duração {duration_seconds(d["duracao_s"])}' if "duracao_s" in d else "")+(f" | dimensões {d.get('dimensoes_px')} | região {d.get('regiao_px') or 'não aplicável'} | método {d.get('metodo','não registrado')}" if e["tipo"]=="captura" else "")))
     story.append(p("Conferência independente","Copper"))
     for title,url in (executive or {}).get("links",[]):
         story.append(Paragraph('<link href="'+escape(url)+'" color="#18354c">'+escape(title)+'</link> — '+escape(url),styles["Audit"]))

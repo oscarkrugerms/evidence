@@ -27,6 +27,11 @@ def web_rows(events):
         fields=[str(d[k]) for k in ("url","arquivo","formato","estado","status","motivo") if k in d]
         if "timestamp_independente" in d:fields.append("Carimbo integral independente: "+("conferido" if d["timestamp_independente"] else "não conferido"))
         if typ=="web_verificacao":fields.append("Resultado registrado na consulta de aquisição; não substitui nova verificação.")
+        if typ=="web_http" and isinstance(d.get("rolagem"),dict):
+            scroll=d["rolagem"]
+            fields.append("Rolagem: "+("fundo estável observado" if scroll.get("estado")=="fundo_estavel_observado" else "limite atingido")+f"; {scroll.get('passos',0)} passos; imagens pendentes ou com falha: {scroll.get('imagens_pendentes_ou_com_falha','não informado')}; completude não garantida.")
+        if typ=="web_remota":fields.append("PDF produzido por serviço externo; preservado sem alteração. Renderização pode diferir da captura local.")
+        if typ=="web_solicitada" and d.get("provedor"):fields.append("Provedor: "+d["provedor"])
         if typ in ("web_remota","web_importada"):fields.append("SHA-256 "+d["sha256"])
         rows.append((str(e["seq"]),typ," · ".join(fields)))
     return rows

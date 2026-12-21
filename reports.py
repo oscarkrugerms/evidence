@@ -12,11 +12,19 @@ from PIL import Image as PILImage
 from editorial import narrative
 from audit import web_rows, clock_findings
 NAVY="#18354c";COPPER="#a66a42"
-LABELS={"web_solicitada":"Solicitação de captura remota","web_remota":"PDF remoto preservado","web_certificado":"Certificado externo preservado","web_verificacao":"Verificação de PDF remoto","web_importada":"Arquivo web importado","web_tls":"Certificado TLS observado","web_http":"Metadados HTTP observados","falha_web":"Falha na captura web","web_aviso":"Ocorrência web","inicio":"Início da sessão","captura":"Captura direta","gravacao_solicitada":"Gravação solicitada","gravacao_processo_iniciado":"Processo de gravação iniciado",
+LABELS={"web_solicitada":"Solicitação de captura web","captura_cancelada":"Captura cancelada pelo operador","web_remota":"PDF remoto preservado","web_certificado":"Certificado externo preservado","web_verificacao":"Verificação de PDF remoto","web_importada":"Arquivo web importado","web_tls":"Certificado TLS observado","web_http":"Metadados HTTP observados","falha_web":"Falha na captura web","web_aviso":"Ocorrência web","inicio":"Início da sessão","captura":"Captura direta","gravacao_solicitada":"Gravação solicitada","gravacao_processo_iniciado":"Processo de gravação iniciado",
 "segmento_video":"Segmento de vídeo preservado","gravacao_encerrada":"Gravação encerrada","encerramento":"Encerramento administrativo",
 "encerramento_recuperado":"Encerramento por recuperação","interrupcao":"Interrupção","falha_gravacao":"Falha de gravação","observacao":"Observação do operador",
 "artefato_recuperado":"Artefato recuperado","diario_parcial":"Diário parcial preservado","falha_captura":"Falha/cancelamento de captura",
 "fim_coleta":"Fim da coleta","selecao_relatorio":"Seleção de registros no relatório","video_derivado":"MP4 derivado dos segmentos","falha_mp4":"Falha na consolidação MP4","log_gravacao":"Log da gravação preservado","selagem_planejada":"Opções de selagem registradas"}
+def duration_seconds(value):
+    import math
+    try:
+        n=float(value)
+        if math.isfinite(n) and n>=0:return f"{n:.2f} s".replace(".",",")
+    except (ValueError,TypeError,OverflowError):pass
+    return "não informada"
+
 def description(e,labels):
     d=e["dados"];typ=e["tipo"]
     if typ.startswith("web_") or typ=="falha_web":return " · ".join(str(d[k]) for k in ("url","arquivo","estado","motivo") if k in d)
@@ -26,7 +34,7 @@ def description(e,labels):
     if typ=="observacao":
         scope={"sessao":"Sessão","ultima":"Última captura","proxima":"Próxima captura"}.get(d.get("vinculo"),"Sessão")
         return scope+": "+d.get("texto","")
-    return " · ".join(str(d[k]) for k in ("arquivo","motivo","observacao","duracao_s","legivel_ffprobe") if k in d)
+    return " · ".join([str(d[k]) for k in ("arquivo","motivo","observacao") if k in d]+(["Duração: "+duration_seconds(d["duracao_s"])] if "duracao_s" in d else [])+(["Leitura FFprobe: "+("conferida" if d["legivel_ffprobe"] else "não conferida")] if "legivel_ffprobe" in d else []))
 def temporal_fields(root,events):
     marks=root.with_name(root.name+"-Integridade")/"Marcos"
     rows=[];receipts=0;attempts=0;tsa_ok=0;tsa_attempts=0
@@ -52,7 +60,7 @@ def temporal_fields(root,events):
         except (ValueError,OSError,KeyError,TypeError):
             rows.append(("Referência temporal","Registro auxiliar indisponível ou inválido."))
     if not rows:rows.append(("Referência de horário","Sem respostas externas registradas nesta coleta."))
-    if tsa_attempts:rows.append(("FreeTSA durante a coleta",f"{tsa_ok}/{tsa_attempts} comprovante(s) conferidos na consulta; verificação independente na emissão."))
+    if tsa_attempts:rows.append(("FreeTSA durante a coleta",f"{tsa_ok}/{tsa_attempts} comprovante(s) conferidos na consulta; {tsa_attempts-tsa_ok} sem confirmação nesta etapa. Verificação independente na emissão."))
     if attempts:rows.append(("OpenTimestamps durante a coleta",f"{receipts}/{attempts} comprovante(s) recebido(s); confirmação blockchain independente não verificada."))
     else:rows.append(("OpenTimestamps durante a coleta","Sem solicitações registradas."))
     plan=next((e["dados"] for e in reversed(events) if e["tipo"]=="selagem_planejada"),{})
@@ -74,14 +82,16 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     selected_ids={x["event"]["seq"] for x in selected}
     note_targets={n["seq"]:labels[x["event"]["seq"]] for x in images for n in x["notes"]}
     dur=duration(stop["monotonico_ns"]-start["monotonico_ns"]) if start["epoca_monotonica"]==stop["epoca_monotonica"] else "Indeterminada (interrupção)"
-    state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Coleta concluída sem ocorrências registradas"
+    state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Coleta encerrada sem ocorrências de aquisição registradas"
     fields=[("Identificador",root.name),("Responsável pela coleta",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
             ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Fim da coleta",br(stop["local"])),
             ("Duração registrada",dur),("Estado",state)]
-    summary=f"{len(images)} capturas principais ({sum(bool(x['event']['dados'].get('regiao_px')) for x in images)} regiões), {len(contexts)} imagens de contexto, {len(videos)} segmentos de vídeo, {len(warnings)} ocorrências."
+    def count(n,one,many):return f"{n} "+(one if n==1 else many)
+    regions=sum(bool(x['event']['dados'].get('regiao_px')) for x in images)
+    summary=", ".join((count(len(images),"captura principal","capturas principais")+" ("+count(regions,"região","regiões")+")",count(len(contexts),"imagem de contexto","imagens de contexto"),count(len(videos),"segmento de vídeo","segmentos de vídeo"),count(len(warnings),"ocorrência de aquisição","ocorrências de aquisição")))+"."
     web=web_rows(s.events);clock=clock_findings(s.events)
     if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') for e in s.events)} registro(s) web preservado(s)."
-    selection=f"{len(selected)} de {len(images)} capturas principais destacadas. Todos os originais e observações continuam disponíveis no dossiê integral."
+    selection=f"{len(selected)} de {len(images)} "+("captura principal destacada." if len(images)==1 and len(selected)==1 else "capturas principais destacadas.")+" Todos os originais e observações continuam disponíveis no dossiê integral."
     lim=LIMIT+" Horários do diário são os registrados pelo equipamento; consultas NTP não são carimbos de tempo autenticados. O vídeo, quando produzido, não possui áudio."
     time_fields=final_fields if final_fields is not None else temporal_fields(root,s.events)
     E=lambda x:html.escape(str(x))
@@ -254,4 +264,5 @@ h2,h3{break-after:avoid;page-break-after:avoid}
     if pdf_only is not None:return target
     atomic(root/"Sessao.json",json.dumps({"versao":VERSION,"inicio":start,"fim":end,"fim_coleta":stop,"hash_final_eventos":s.prev,"capturas_relatorio":sorted(selected_ids),"limitacoes":LIMIT,"referencias_temporais":dict(time_fields)},ensure_ascii=False,indent=2).encode())
     shutil.copyfile(Path(__file__).with_name("Verificar.ps1"),root/"Verificar.ps1")
+    shutil.copyfile(Path(__file__).with_name("Verificar.sh"),root/"Verificar.sh")
     manifest(root);return verify(root)

@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, time, uuid, zipfile, platform
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-VERSION = "3.2.1"
+VERSION = "3.2.2"
 ZERO = "0"*64
 LIMIT = "O registro documenta o conteúdo exibido durante a sessão. Integridade dos arquivos, identificação do signatário e referência temporal são verificações distintas; não autenticam, por si, a origem remota ou a veracidade do conteúdo exibido."
 def now():
@@ -158,7 +158,7 @@ class Session:
                 s.event("interrupcao",motivo="Sessão não encerrada normalmente; lacuna de duração desconhecida.")
                 if name: s.register(name,"diario_parcial")
                 for n in entries(root):
-                    if n in s.registered() or n in (".lock","Eventos.jsonl","Relatorio.html","Relatorio.pdf","Relatorio.pdf.tmp","Sessao.json","Verificar.ps1"): continue
+                    if n in s.registered() or n in (".lock","Eventos.jsonl","Relatorio.html","Relatorio.pdf","Relatorio.pdf.tmp","Sessao.json","Verificar.ps1","Verificar.sh"): continue
                     s.register(n,"artefato_recuperado",observacao="Encontrado após interrupção; aquisição não confirmada pelo diário.")
                 s.event("encerramento_recuperado")
             return s

@@ -51,6 +51,13 @@ def gui(smoke=False, test_hook=None):
             self.help.setStyleSheet("background:#18354c;color:white;padding:8px;")
             self.confirm=button("Confirmar região",self.confirm_box,True);self.confirm.setParent(self);self.confirm.setEnabled(False)
             self.cancel=button("Cancelar",self.reject);self.cancel.setParent(self)
+            for control in (self.confirm,self.cancel):
+                control.setAutoDefault(False);control.setDefault(False);control.installEventFilter(self)
+        def eventFilter(self,obj,e):
+            from PySide6.QtCore import QEvent
+            if e.type()==QEvent.Type.KeyPress and e.key() in (Qt.Key.Key_Return,Qt.Key.Key_Enter):
+                self.confirm_box();return True
+            return super().eventFilter(obj,e)
         def resizeEvent(self,e):
             self.help.setGeometry(10,8,max(100,self.width()-270),38)
             self.confirm.setGeometry(self.width()-250,8,145,38);self.cancel.setGeometry(self.width()-100,8,90,38)
@@ -466,7 +473,7 @@ def gui(smoke=False, test_hook=None):
             info=QLabel("");info.setWordWrap(True);layout.addWidget(info)
             def perform():
                 try:
-                    address=url.text().strip();web.public_url(address,resolve=False)
+                    address=url.text().strip();web.validate_request(self.s,address,"remota")
                     if QMessageBox.question(dlg,"Enviar URL à FreeTSA","A URL abaixo será enviada a um serviço externo público:\n"+address+"\nConfirma?")!=QMessageBox.StandardButton.Yes:return
                     self.busy=True
                     # Read Qt controls on GUI thread, not in the worker.
@@ -484,7 +491,7 @@ def gui(smoke=False, test_hook=None):
                 finally:self.busy=False
             def local_page():
                 try:
-                    address=url.text().strip();web.public_url(address,resolve=False)
+                    address=url.text().strip();web.validate_request(self.s,address,"local")
                     if QMessageBox.question(dlg,"Captura integral local","Abrir a URL pública em perfil de navegador temporário e isolado (sem login)?")!=QMessageBox.StandardButton.Yes:return
                     self.busy=True
                     self.run_job(dlg,lambda:web.collect_full_page(self.s,address))
@@ -601,11 +608,20 @@ def gui(smoke=False, test_hook=None):
             # QMessageBox runs a nested event loop: reserve the session before
             # showing it, so native hotkeys cannot start a competing operation.
             self.busy=True
-            confirmed=False
+            confirmed=False;bar_visible=self.bar.isVisible()
             try:
-                confirmed=not confirm or QMessageBox.question(self.bar if self.bar.isVisible() else self,tr("Encerrar sessão"),tr("Encerrar a coleta e preparar os arquivos?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)==QMessageBox.StandardButton.Yes
+                if not confirm:confirmed=True
+                else:
+                    self.bar.hide()
+                    box=QMessageBox(QMessageBox.Icon.Question,tr("Encerrar sessão"),tr("Encerrar a coleta e preparar os arquivos?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No)
+                    box.setWindowModality(Qt.WindowModality.ApplicationModal);box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+                    box.setDefaultButton(QMessageBox.StandardButton.No);box.setEscapeButton(QMessageBox.StandardButton.No)
+                    box.show();box.raise_();box.activateWindow()
+                    confirmed=box.exec()==QMessageBox.StandardButton.Yes
             finally:
-                if not confirmed:self.busy=False
+                if not confirmed:
+                    self.busy=False
+                    if bar_visible:self.bar.show();self.bar.raise_()
             if not confirmed:return
             self.timer.stop();self.bar.hide();self.hot.close();self.show();self.status.setText("Finalizando mídias e relatórios…");QApplication.processEvents()
             s=self.s
@@ -745,7 +761,7 @@ def gui(smoke=False, test_hook=None):
                     path=QFileDialog.getOpenFileName(dlg,"Relatório definitivo",str(folder),"PDF (*.pdf)")[0]
                     if path:
                         network=QMessageBox.question(dlg,"Verificação","Conferir também Bitcoin via fontes públicas? (opcional)")==QMessageBox.StandardButton.Yes
-                        res=run_job(lambda:finalizacao.verify_final(r,path,network));QMessageBox.information(dlg,"Verificação",json.dumps(res,ensure_ascii=False,indent=2))
+                        res=run_job(lambda:finalizacao.verify_final(r,path,network));__import__("verifier_gui").result_dialog(dlg,res)
                 except Exception as e:self.error(e)
             row=QGridLayout()
             addbtn=button("Adicionar dossiê",add);refreshbtn=button("Atualizar FreeTSA",lambda:update(False));emitbtn=button("Emitir PDF (FreeTSA)",lambda:emit("imediato"),True);checkbtn=button("Verificar PDF",check)

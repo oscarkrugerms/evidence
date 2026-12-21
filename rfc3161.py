@@ -58,7 +58,7 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise ValueError("Redirecionamento inesperado FreeTSA")
 
-def fetch(url, data=None):
+def _fetch_once(url, data=None):
     global _last
     headers = {"User-Agent":"Evidence/"+VERSION}
     if data is not None: headers.update({"Content-Type":"application/timestamp-query","Accept":"application/timestamp-reply"})
@@ -73,6 +73,18 @@ def fetch(url, data=None):
             b=r.read(262145)
     if not b or len(b)>262144: raise ValueError("Resposta FreeTSA vazia ou excessiva")
     return b
+
+def fetch(url,data=None):
+    import socket
+    from urllib.error import URLError,HTTPError
+    for attempt in range(2):
+        try:return _fetch_once(url,data)
+        except (TimeoutError,URLError) as exc:
+            cause=exc.reason if isinstance(exc,URLError) else exc
+            transient=isinstance(cause,(TimeoutError,socket.timeout,ConnectionResetError))
+            if isinstance(exc,HTTPError):transient=exc.code in (502,503,504)
+            if not transient or attempt:raise
+            time.sleep(1.1)
 
 def receipt(path): return Path(path).with_name(Path(path).name+".rfc3161")
 

@@ -31,6 +31,12 @@ def managed_version(path,base):
             and bool(re.fullmatch(r"\d+\.\d+\.\d+-[0-9a-f]{8}",path.name))
             and (path/"install_linux.py").is_file() and (path/"core.py").is_file())
 
+def console(*parts):
+    text=" ".join(map(str,parts))
+    encoding=getattr(sys.stdout,"encoding",None)
+    if encoding:text=text.encode(encoding,"backslashreplace").decode(encoding)
+    print(text)
+
 def main():
     parser=argparse.ArgumentParser();parser.add_argument("--wait-pid",type=int);parser.add_argument("--reopen",action="store_true");parser.add_argument("--uninstall",action="store_true");parser.add_argument("--rollback",action="store_true");a=parser.parse_args()
     if sys.platform!="linux" or os.uname().machine!="x86_64":raise RuntimeError("Somente Linux Mint x64.")
@@ -56,7 +62,7 @@ def main():
             if not managed_version(former,base):raise RuntimeError("Versão atual não reconhecida")
             tmp=base/(".current-"+uuid.uuid4().hex);tmp.symlink_to(old);os.replace(tmp,current)
             tmp=base/(".previous-"+uuid.uuid4().hex);tmp.symlink_to(former);os.replace(tmp,previous)
-            print("Versão anterior restaurada:",old);return 0
+            console("Versão anterior restaurada:",old);return 0
         shortcuts=[(apps/"evidence.desktop",False),(apps/"evidence-verifier.desktop",True)]
         if desktop.is_dir() and desktop!=Path.home():shortcuts.append((desktop/"Evidence.desktop",False))
         if a.uninstall:
@@ -69,7 +75,7 @@ def main():
             if versions.is_dir() and not versions.is_symlink():
                 for v in versions.iterdir():
                     if managed_version(v,base):shutil.rmtree(v)
-            print("Evidence removido. Preferências e dossiês preservados.");return 0
+            console("Evidence removido. Preferências e dossiês preservados.");return 0
         protect(launcher,(LAUNCHER,))
         for p,verifier in shortcuts:protect(p,(desktop_bytes(launcher,verifier),desktop_bytes(launcher,verifier,True)))
         for pointer in (current,previous):
@@ -88,7 +94,9 @@ def main():
             py=dest/"venv/bin/python"
             subprocess.run([str(py),"-m","pip","install","-r",str(dest/"requirements-linux.txt")],check=True)
             subprocess.run([str(py),"-m","pip","check"],check=True)
-            subprocess.run([str(py),"-m","playwright","install","chromium"],check=True)
+            # The installer itself is running from the unpacked source, not dest.
+            browser_env={**os.environ,"PLAYWRIGHT_BROWSERS_PATH":str(dest/"browser-runtime")}
+            subprocess.run([str(py),"-m","playwright","install","chromium"],env=browser_env,check=True)
             env={**os.environ,"QT_QPA_PLATFORM":"offscreen"}
             for args in (["--version"],["--smoke"],["--verificador","--smoke"]):
                 subprocess.run([str(py),str(dest/"start_gui.py"),*args],env=env,check=True,timeout=60)
@@ -104,7 +112,7 @@ def main():
             tmp=base/(".current-"+uuid.uuid4().hex);tmp.symlink_to(dest);os.replace(tmp,current)
         except BaseException:
             shutil.rmtree(dest,ignore_errors=True);raise
-        print("Evidence "+VERSION+" instalado em "+str(dest))
+        console("Evidence "+VERSION+" instalado em "+str(dest))
     finally:lock.close()
     if a.reopen:subprocess.Popen([str(launcher)],start_new_session=True)
     return 0

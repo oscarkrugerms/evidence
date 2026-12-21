@@ -72,7 +72,7 @@ def summary(events,results,cert,mapping,omitted,mode,crl=None):
     if mode=="bitcoin" or btc or any(r.get("sha256_ots") for r in results.values()):links.append(("OpenTimestamps — comprovante e arquivo correspondente",OTS))
     if btc and re.fullmatch(r"[a-fA-F0-9]{64}",str(final.get("bloco",""))):
         links.extend([("Bloco Bitcoin — Blockstream","https://blockstream.info/block/"+final["bloco"]),("Bloco Bitcoin — mempool.space","https://mempool.space/block/"+final["bloco"])])
-    crl_text={"sem_revogacao_na_crl":"Certificado TSA sem revogação na CRL assinada consultada","revogado_na_crl":"Certificado TSA revogado na CRL consultada","indisponivel":"Consulta CRL indisponível"}.get((crl or {}).get("estado"),"Revogação não consultada")
+    crl_text={"sem_revogacao_na_crl":"Certificado TSA sem revogação na CRL assinada consultada","revogado_na_crl":"Certificado TSA revogado na CRL consultada","indisponivel":"Consulta CRL indisponível"}.get((crl or {}).get("estado"),"Revogação do certificado TSA não consultada nesta emissão")
     return {"crl_text":crl_text,"marcos":rows,"tsa_ok":good,"tsa_total":expected,"eventos":len(events),"signatario":signer,
             "cadeia":bool(cert.get("cadeia_windows")),"bitcoin":btc,"incorporadas":len(mapping),"externas":len(omitted),"links":links}
 
@@ -106,6 +106,7 @@ def narrative(executive,events,warnings,html=False):
         temporal.append("Não há carimbo temporal externo conferido para esta emissão.")
     if executive["bitcoin"]:
         temporal.append("O compromisso integral da coleta também foi conferido por OpenTimestamps em duas fontes públicas da rede Bitcoin." if good else "O compromisso integral da coleta foi conferido por OpenTimestamps em duas fontes públicas da rede Bitcoin.")
+    if good and total>good:temporal.append(f"{total-good} compromisso(s) sem carimbo FreeTSA conferido nesta emissão; a aquisição dos arquivos e a certificação temporal são resultados distintos.")
     sections.append(("3. Certificação temporal independente"," ".join(temporal)))
     formal="O relatório PDF correspondente encontra-se assinado digitalmente" if html else "O presente relatório encontra-se assinado digitalmente"
     formal+=" pelo titular do certificado "+executive["signatario"]+", permitindo a conferência da autoria da assinatura e da integridade do documento mediante ferramentas independentes de validação."
