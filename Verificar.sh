@@ -95,7 +95,64 @@ def verify(source):
     finally:
         if z: z.close()
 
-try: print(verify(sys.argv[1]))
+def outer(root):
+    p=Path(root)
+    if p.parent.name=="Auditoria" and p.parent.parent.name==p.name:
+        return p.parent.parent
+    return None
+
+def original(path):
+    p=Path(path)
+    candidate=p/"Auditoria"/p.name
+    if (candidate/"Eventos.jsonl").is_file():
+        return candidate
+    return p
+
+def html_copy(root):
+    # Only actual asset attributes are changed; original HTML stays sealed.
+    prefix="Auditoria/"+root.name+"/"
+    body=(root/"Relatorio.html").read_bytes()
+    return re.sub(rb'((?:src|href)=")(Capturas/|Video/)',lambda m:m[1]+prefix.encode()+m[2],body)
+
+def verify_presentation(path):
+    p=Path(path);root=original(p)
+    if p.is_symlink() or root.is_symlink() or root.parent.name=="Auditoria" and root.parent.is_symlink():raise ValueError("Link simbólico não permitido")
+    base=verify(root)
+    folder=outer(root)
+    if folder is None:return base
+    checks=[]
+    import json
+    signed_hashes=set()
+    for seal in root.with_name(root.name+"-Integridade").glob("Selo-*"):
+        pdf=seal/"Relatorio-assinado.pdf";manifest=seal/"Manifesto.json"
+        if pdf.is_file() and manifest.is_file():
+            m=json.loads(manifest.read_bytes())
+            h=hashfile(pdf)
+            if m.get("manifesto_sha256")==hashfile(root/"SHA256SUMS.txt") and m.get("arquivos_suplementares",{}).get(pdf.name)==h:signed_hashes.add(h)
+    for f in sorted(folder.iterdir()):
+        if f.name=="Auditoria":continue
+        if f.is_symlink() or not f.is_file():raise ValueError("Entrada de apresentação inesperada: "+f.name)
+        stem=re.sub(r" \(\d+\)$","",f.stem)
+        if stem in ("Relatorio-definitivo-assinado","Relatorio-imediato-assinado") and f.suffix==".pdf":
+            valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-definitivo-assinado.pdf"))
+        elif stem=="Relatorio-assinado" and f.suffix==".pdf":valid=hashfile(f) in signed_hashes or any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-definitivo-assinado.pdf"))
+        elif stem=="Relatorio" and f.suffix==".pdf":valid=hashfile(f)==hashfile(root/"Relatorio.pdf")
+        elif re.fullmatch(r"Dossie-ID[0-9a-f]{16}\.zip",f.name):valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/"+f.name))
+        elif re.fullmatch(r"Evidencias(?:ID[a-f0-9]{16})?\.zip",stem+f.suffix):valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/"+stem+f.suffix))
+        elif stem=="Relatorio-consulta" and f.suffix==".html":valid=any(hashfile(f)==hashfile(x) for x in root.with_name(root.name+"-Integridade").glob("Finalizacao/Emissao-*/Relatorio-consulta.html"))
+        elif stem=="Relatorio" and f.suffix==".html":valid=hashfile(f)==digest(html_copy(root))
+        elif stem=="Gravacao" and f.suffix==".mp4":valid=hashfile(f)==hashfile(root/"Video"/"Gravacao-consolidada.mp4")
+        else:raise ValueError("Arquivo de apresentação não reconhecido: "+f.name)
+        if not valid:raise ValueError("Cópia de apresentação divergente: "+f.name)
+        checks.append(f.name)
+    if not any(re.fullmatch(r"Relatorio(?:-definitivo-assinado|-imediato-assinado|-assinado)?(?: \(\d+\))?\.pdf",n) for n in checks):raise ValueError("Cópia PDF principal ausente.")
+    # Legacy outer HTML copies are checked if present, but no longer required.
+
+    return base+"\nCópias de apresentação conferidas: "+(", ".join(checks) or "nenhuma")+".\nAssinatura e OTS exigem verificação específica do selo."
+
+try:
+    path=Path(sys.argv[1])
+    print(verify_presentation(path) if path.is_dir() else verify(path))
 except Exception as exc:
     print("FALHA:",exc,file=sys.stderr);sys.exit(1)
 PYVERIFY

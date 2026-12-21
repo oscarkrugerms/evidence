@@ -35,6 +35,21 @@ class Regression322(unittest.TestCase):
                 self.assertNotEqual(subprocess.run(['sh',str(ROOT/'Verificar.sh'),str(s.root)],capture_output=True).returncode,0)
             finally:s.close()
 
+    @unittest.skipUnless(sys.platform=="linux" and shutil.which("sh") and shutil.which("python3"),"shell Linux necessário")
+    def test_standalone_organized_dossier(self):
+        import organized
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,"prints","","Teste","",None,organized=True)
+            try:
+                s.event("encerramento");publish(s);organized.present(s.root)
+                folder=organized.outer(s.root)
+                for path in (folder,s.root):
+                    r=subprocess.run(["sh",str(ROOT/"Verificar.sh"),str(path)],capture_output=True,encoding="utf-8")
+                    self.assertEqual(r.returncode,0,r.stderr);self.assertIn("Cópias de apresentação conferidas",r.stdout)
+                (folder/"Relatorio.pdf").write_bytes(b"adulterado")
+                self.assertNotEqual(subprocess.run(["sh",str(ROOT/"Verificar.sh"),str(folder)],capture_output=True).returncode,0)
+            finally:s.close()
+
     def test_rejected_url_redacted_and_no_network(self):
         with tempfile.TemporaryDirectory() as td:
             s=Session.create(td,'web','','Teste','',None)
