@@ -200,6 +200,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     from reportlab.lib.styles import getSampleStyleSheet,ParagraphStyle
     from xml.sax.saxutils import escape
     from presentation import br
+    from reports import duration_seconds
     styles=getSampleStyleSheet()
     styles.add(ParagraphStyle(name="Navy",fontName="Helvetica-Bold",fontSize=22,leading=27,textColor=colors.HexColor("#18354c"),spaceAfter=12))
     styles.add(ParagraphStyle(name="Copper",fontName="Helvetica-Bold",fontSize=13,leading=17,textColor=colors.HexColor("#a66a42"),spaceBefore=9,spaceAfter=4,keepWithNext=True))
@@ -240,7 +241,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     for name,h in env.get("codigo_sha256",{}).items():story.append(p(name+" - "+h))
     for e in events:
         d=e["dados"]
-        if "arquivo" in d:story.append(p(f'{d["arquivo"]} | {d["bytes"]} bytes | SHA-256 {d["sha256"]}'+(f' | duração {d["duracao_s"]} s' if "duracao_s" in d else "")+(f" | dimensões {d.get('dimensoes_px')} | região {d.get('regiao_px') or 'não aplicável'} | método {d.get('metodo','não registrado')}" if e["tipo"]=="captura" else "")))
+        if "arquivo" in d:story.append(p(f'{d["arquivo"]} | {d["bytes"]} bytes | SHA-256 {d["sha256"]}'+(f' | duração {duration_seconds(d["duracao_s"])}' if "duracao_s" in d else "")+(f" | dimensões {d.get('dimensoes_px')} | região {d.get('regiao_px') or 'não aplicável'} | método {d.get('metodo','não registrado')}" if e["tipo"]=="captura" else "")))
     story.append(p("Conferência independente","Copper"))
     for title,url in (executive or {}).get("links",[]):
         story.append(Paragraph('<link href="'+escape(url)+'" color="#18354c">'+escape(title)+'</link> — '+escape(url),styles["Audit"]))

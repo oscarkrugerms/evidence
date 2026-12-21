@@ -69,8 +69,9 @@ class Regression322(unittest.TestCase):
             self.assertEqual(fn.call_count,1)
 
     def test_editorial_video(self):
-        value=description({'tipo':'segmento_video','dados':{'duracao_s':15.0,'legivel_ffprobe':True}}, {})
-        self.assertIn('15.00 s',value);self.assertNotIn('True',value)
+        for duration in (15.0,"15.000000"):
+            value=description({'tipo':'segmento_video','dados':{'duracao_s':duration,'legivel_ffprobe':True}}, {})
+            self.assertIn('15,00 s',value);self.assertNotIn('True',value)
 
     def test_scroll_bounded(self):
         class Page:

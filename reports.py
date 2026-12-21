@@ -17,6 +17,14 @@ LABELS={"web_solicitada":"Solicitação de captura web","captura_cancelada":"Cap
 "encerramento_recuperado":"Encerramento por recuperação","interrupcao":"Interrupção","falha_gravacao":"Falha de gravação","observacao":"Observação do operador",
 "artefato_recuperado":"Artefato recuperado","diario_parcial":"Diário parcial preservado","falha_captura":"Falha/cancelamento de captura",
 "fim_coleta":"Fim da coleta","selecao_relatorio":"Seleção de registros no relatório","video_derivado":"MP4 derivado dos segmentos","falha_mp4":"Falha na consolidação MP4","log_gravacao":"Log da gravação preservado","selagem_planejada":"Opções de selagem registradas"}
+def duration_seconds(value):
+    import math
+    try:
+        n=float(value)
+        if math.isfinite(n) and n>=0:return f"{n:.2f} s".replace(".",",")
+    except (ValueError,TypeError,OverflowError):pass
+    return "não informada"
+
 def description(e,labels):
     d=e["dados"];typ=e["tipo"]
     if typ.startswith("web_") or typ=="falha_web":return " · ".join(str(d[k]) for k in ("url","arquivo","estado","motivo") if k in d)
@@ -26,7 +34,7 @@ def description(e,labels):
     if typ=="observacao":
         scope={"sessao":"Sessão","ultima":"Última captura","proxima":"Próxima captura"}.get(d.get("vinculo"),"Sessão")
         return scope+": "+d.get("texto","")
-    return " · ".join([str(d[k]) for k in ("arquivo","motivo","observacao") if k in d]+([f"Duração: {float(d['duracao_s']):.2f} s"] if isinstance(d.get("duracao_s"),(int,float)) else [])+(["Leitura FFprobe: "+("conferida" if d["legivel_ffprobe"] else "não conferida")] if "legivel_ffprobe" in d else []))
+    return " · ".join([str(d[k]) for k in ("arquivo","motivo","observacao") if k in d]+(["Duração: "+duration_seconds(d["duracao_s"])] if "duracao_s" in d else [])+(["Leitura FFprobe: "+("conferida" if d["legivel_ffprobe"] else "não conferida")] if "legivel_ffprobe" in d else []))
 def temporal_fields(root,events):
     marks=root.with_name(root.name+"-Integridade")/"Marcos"
     rows=[];receipts=0;attempts=0;tsa_ok=0;tsa_attempts=0
