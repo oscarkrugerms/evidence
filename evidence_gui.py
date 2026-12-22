@@ -470,7 +470,7 @@ def gui(smoke=False, test_hook=None):
             url=QLineEdit();url.setPlaceholderText("https://…");layout.addWidget(url)
             slow=QCheckBox("Aguardar renderização adicional (mais lento)");layout.addWidget(slow)
             metadata=QCheckBox("Consultar também HTTP/TLS diretamente (HEAD, sem seguir redirecionamentos)");layout.addWidget(metadata)
-            info=QLabel("");info.setWordWrap(True);layout.addWidget(info)
+            info=QLabel("");info.setTextFormat(Qt.TextFormat.PlainText);info.setWordWrap(True);layout.addWidget(info)
             def perform():
                 try:
                     address=url.text().strip();web.validate_request(self.s,address,"remota")
@@ -487,17 +487,22 @@ def gui(smoke=False, test_hook=None):
                     result=self.run_job(dlg,job)
                     if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
                     info.setText("PDF preservado. Verificação: "+result["estado"]+"; carimbo independente integral: "+("conferido" if result["timestamp_independente"] else "não conferido"))
-                except Exception as e:info.setText("Falha: "+str(e))
+                except Exception as e:info.setText("Falha: "+web.web_error(e))
                 finally:self.busy=False
             def local_page():
                 try:
                     address=url.text().strip();web.validate_request(self.s,address,"local")
                     if QMessageBox.question(dlg,"Captura integral local","Abrir a URL pública em perfil de navegador temporário e isolado (sem login)?")!=QMessageBox.StandardButton.Yes:return
                     self.busy=True
-                    self.run_job(dlg,lambda:web.collect_full_page(self.s,address))
+                    capture=self.run_job(dlg,lambda:web.collect_full_page(self.s,address))
                     if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
-                    info.setText("Imagem integral e metadados preservados na sessão local.")
-                except Exception as e:info.setText("Falha: "+str(e))
+                    data=capture["dados"]
+                    if data.get("aviso_http"):
+                        info.setText(data["aviso_http"])
+                        QMessageBox.warning(dlg,"Atenção à resposta do site",data["aviso_http"])
+                    else:
+                        info.setText(f"HTTP {data['status_http']} · Imagem e metadados preservados. Confira o conteúdo e as imagens carregadas.")
+                except Exception as e:info.setText("Falha: "+web.web_error(e))
                 finally:self.busy=False
             def import_web():
                 paths=QFileDialog.getOpenFileNames(dlg,"Importar arquivos preservados por SingleFile / Webrecorder","","Arquivos web (*.html *.htm *.wacz)")[0]
@@ -505,8 +510,8 @@ def gui(smoke=False, test_hook=None):
                 self.busy=True
                 try:
                     self.run_job(dlg,lambda:[web.import_archive(self.s,p) for p in paths])
-                    info.setText(f"{len(paths)} arquivo(s) importado(s), sem execução do conteúdo.")
-                except Exception as e:info.setText("Falha: "+str(e))
+                    info.setText(f"{len(paths)} arquivo(s) importado(s), sem execução do conteúdo. Pastas de recursos não são incluídas. Para preservar recursos, use HTML autossuficiente ou WACZ.")
+                except Exception as e:info.setText("Falha: "+web.web_error(e))
                 finally:self.busy=False
             layout.addWidget(button("Capturar URL remota (FreeTSA)",perform,True));layout.addWidget(button("Capturar página integral (navegador local)",local_page));layout.addWidget(button("Importar HTML / WACZ",import_web));layout.addWidget(button("Voltar à sessão",dlg.accept))
             # Prevent global hotkeys and session finalization while this dialog is open.
@@ -653,9 +658,9 @@ def gui(smoke=False, test_hook=None):
                     if result["estado"]=="emitido":
                         signed_emission=True;extra+="\nPDF assinado e ZIP emitidos: "+str(result["pdf"])
                     elif result["estado"]=="adiado":extra+="\nAssinatura adiada. Emita posteriormente na Central de sessões."
-                    elif self.tsa.isChecked() or self.ots.isChecked():extra+="\nColeta preservada. Emissão posterior disponível na Central."
+                    elif self.tsa.isChecked() or self.ots.isChecked():extra+="\nColeta preservada. Se estiver offline, reconecte-se e atualize a certificação na Central antes de emitir o PDF assinado."
                     elif self.sign.isChecked():extra+="\nSem ancoragem externa solicitada; assinatura avulsa disponível."
-                except Exception as e:extra+="\nColeta preservada. Emissão pendente; tente novamente na Central: "+str(e)
+                except Exception as e:extra+="\nColeta preservada. Emissão pendente. Confira a conexão, atualize a certificação e tente novamente na Central: "+str(e)
                 folder=organized.outer(s.root) or s.root
                 self.status.setText(status+"\n"+str(folder)+extra)
                 resultdlg=QDialog(self);resultdlg.setWindowTitle(tr("Sessão preservada"));rl=QVBoxLayout(resultdlg);info=QLabel(str(folder)+"\n"+extra);info.setTextFormat(Qt.TextFormat.PlainText);info.setWordWrap(True);rl.addWidget(info);rl.addWidget(button("Abrir pasta",lambda:open_local(folder)))
@@ -683,7 +688,10 @@ def gui(smoke=False, test_hook=None):
             if not path:return
             s=None
             try:
-                s=Session.recover(organized.original(path));status=publish(s);z=export_zip(s.root);organized.present(s.root);remember(s.root);self.status.setText(status+"\n"+str(organized.outer(s.root) or s.root))
+                s=self.run_job(self,lambda:Session.recover(organized.original(path)),"Recuperando arquivos e conferindo segmentos de vídeo…")
+                status=publish(s);export_zip(s.root);organized.present(s.root);remember(s.root)
+                notes=[e["dados"].get("observacao") or e["dados"].get("motivo","") for e in s.events if e["tipo"] in ("video_parcial","falha_mp4")]
+                self.status.setText("\n".join([status,*notes,str(organized.outer(s.root) or s.root)]))
             except Exception as e:self.error(e)
             finally:
                 if s:s.close()

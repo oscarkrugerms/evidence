@@ -112,3 +112,92 @@ raise SystemExit(evidence_gui.gui(True,exercise))
         with tempfile.TemporaryDirectory() as td:
             r=subprocess.run([sys.executable,'-'],input=script,text=True,encoding='utf-8',capture_output=True,cwd=ROOT,env={**os.environ,'QT_QPA_PLATFORM':'offscreen','XDG_DATA_HOME':td,'LOCALAPPDATA':td},timeout=45)
             self.assertEqual(r.returncode,0,r.stdout+r.stderr)
+
+class Regression323(unittest.TestCase):
+    def test_responses(self):
+        from core import now
+        from audit import web_rows
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,'web','','Teste','',None)
+            try:
+                for status in (200,403,404,429,500,502,503,504,None):
+                    def response(url):
+                        return b'\x89PNG\r\n\x1a\n',dict(metodo="teste",captura=now(),dimensoes_px=[10,10],
+                            status=status,url_final="https://example.org/final")
+                    e=web.collect_full_page(s,'https://example.org',response)
+                    self.assertEqual(bool(e['dados']['aviso_http']),status!=200)
+                    self.assertEqual(s.events[-1]['tipo'],'web_http' if status==200 else 'web_aviso')
+                    self.assertTrue((s.root/e['dados']['arquivo']).exists())
+                self.assertIn("HTTP 403",str(web_rows(s.events)))
+                self.assertIn("/final",str(web_rows(s.events)))
+            finally:s.close()
+
+    def test_local_report_warning(self):
+        from PIL import Image
+        from core import now
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,"web","","Teste","",None)
+            try:
+                buf=io.BytesIO()
+                Image.new("RGB",(100,80)).save(buf,format="PNG")
+                web.collect_full_page(s,"https://example.org",lambda url:(buf.getvalue(),
+                    dict(metodo="teste",captura=now(),dimensoes_px=[100,80],status=403,url_final=url)))
+                s.event("encerramento")
+                publish(s)
+                html=(s.root/"Relatorio.html").read_text(encoding="utf8")
+                self.assertIn("1 registro(s) web",html)
+                self.assertIn("HTTP 403",html)
+                self.assertNotIn("Página web integral",html)
+            finally:s.close()
+
+    def test_errors(self):
+        from reports import clock_text
+        from verifier_gui import failure_message
+        from finalizacao import ocsp_explanation
+        for reason,expected in [('getaddrinfo failed','DNS'),('ERR_CERT_INVALID','TLS'),('Timeout','Tempo'),('ERR_CONNECTION_REFUSED','conexão')]:
+            self.assertIn(expected,web.web_error(Exception(reason)))
+        self.assertIn("ZIP",failure_message("Bad offset for central directory"))
+        self.assertIn("inconclusiva",ocsp_explanation(dict(estado="indisponivel",detalhe="fora da janela")))
+        self.assertIn("contador",clock_text(dict(seq=1,estado="epoca_alterada")))
+
+    def test_inventory(self):
+        with tempfile.TemporaryDirectory() as td:
+            d=Path(td)
+            (d/"SHA256SUMS.txt").write_text("0"*64+"  perdido.png\n")
+            (d/"novo.png").touch()
+            with self.assertRaisesRegex(ValueError,"perdido.png.*novo.png"):verify(d)
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'FFmpeg')
+    def test_recover_prefix(self):
+        from core import hashfile
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,'video','','Teste','',None)
+            s.close()
+            a=s.root/'Video/Segmento-000000.mkv'
+            b=a.with_name('Segmento-000001.mkv')
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=s=64x64:r=12:d=1','-c:v','libx264',str(a)],check=True)
+            b.write_bytes(b'broken')
+            before=[hashfile(p) for p in (a,b)]
+            s=Session.recover(s.root)
+            try:
+                self.assertEqual(s.events[-2]['tipo'],'video_parcial')
+                self.assertEqual(len(s.events[-2]['dados']['fontes']),1)
+                self.assertEqual(before,[hashfile(p) for p in (a,b)])
+                publish(s)
+                verify(s.root)
+            finally:s.close()
+            with self.assertRaisesRegex(ValueError,"já publicada"):Session.recover(s.root)
+
+    def test_installer_changed_after_download(self):
+        from test_evidence_v250 import MANIFEST,EXE,DIGEST
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        import update_auth,updates
+        key=Ed25519PrivateKey.generate()
+        with tempfile.TemporaryDirectory() as td,patch("update_auth.trusted_key",return_value=key.public_key()):
+            d=Path(td)
+            for name in ('SHA256SUMS.txt','SHA256SUMS-linux.txt'):
+                (d/name).write_bytes(MANIFEST)
+                (d/(name+'.sig')).write_bytes(key.sign(update_auth.payload(MANIFEST)))
+            (d/EXE).write_bytes(b'modificado')
+            with self.assertRaisesRegex(ValueError,"SHA-256 divergente"):updates.handoff(d/EXE,DIGEST)

@@ -1,3 +1,10 @@
+## 3.2.3 — candidata Windows
+
+- A captura local identifica respostas HTTP sem sucesso e registra a URL final. A consulta HEAD é separada da captura remota. Confira sempre a imagem, inclusive em respostas 200.
+- Na recuperação, o Evidence tenta gerar um MP4 parcial com a sequência inicial legível de MKVs, sem preencher lacunas. Não descarte os originais. A continuidade e a aquisição de arquivos encontrados fora do diário permanecem incertas.
+- Detalhes copiáveis em falhas, nomes ausentes ou adicionais, explicação de relógio e OCSP inconclusivo, orientação para nova tentativa após reconexão.
+- Nova conferência do instalador antes de fechar o aplicativo. A atualização automática depende de chave independente e manifesto assinado. Para emissão pelo mantenedor, use `python update_auth.py sign SHA256SUMS.txt SHA256SUMS.txt.sig privada.pem` em ambiente privado e confira com `python update_auth.py verify SHA256SUMS.txt SHA256SUMS.txt.sig publica.pem`. Preserve os bytes exatos do manifesto. Distribua apenas a chave pública por canal independente, com conferência da impressão digital, em `%LOCALAPPDATA%\PDFTools\Evidence-update-trust\public.pem`. A assinatura do manifesto não equivale ao Authenticode. Não desative o Smart App Control.
+
 ## 3.2.2 — candidata
 
 - EVD-17/18/19: suíte histórica incluída no pacote, cache de navegador Linux isolado por versão e verificador local independente em shell/Python.

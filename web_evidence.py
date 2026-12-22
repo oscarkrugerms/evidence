@@ -264,6 +264,28 @@ def prepare_page(page):
             "imagens_pendentes_ou_com_falha":pending,"dimensoes_antes_px":[w,h],
             "limite_passos":40,"limite_tempo_s":15,"completude":"não garantida"}
 
+def http_notice(status):
+    if isinstance(status,int) and 200<=status<300:return ""
+    reason={401:"autenticação exigida",403:"acesso negado",404:"página não encontrada",
+            429:"limite de solicitações atingido",500:"erro interno do servidor",
+            502:"resposta inválida do servidor intermediário",503:"serviço indisponível",
+            504:"tempo de espera esgotado no servidor intermediário"}.get(status,"resposta sem sucesso")
+    label=f"HTTP {status} — {reason}" if status else "Status HTTP desconhecido"
+    return label+". A imagem registra a resposta exibida. O conteúdo solicitado não foi confirmado."
+
+
+def web_error(exc):
+    msg=str(exc).lower()
+    for terms,reason in [
+        (("getaddrinfo","name_not_resolved","name or service not known","temporary failure in name"),"Falha de DNS ao localizar o servidor."),
+        (("ssl","tls","cert_","certificate"),"Não foi possível estabelecer a conexão segura (TLS)."),
+        (("timeout","timed out"),"Tempo de espera esgotado."),
+        (("connection","internet_disconnected","network is unreachable","tunnel_connection_failed"),"Falha de conexão. Confira a rede e o servidor."),
+        (("invalid ipv6","invalid url"),"URL inválida.")]:
+        if any(t in msg for t in terms):return reason
+    return str(exc)[:400]
+
+
 def full_page(url):
     """Local, isolated Edge browser profile. Capture all page pixels within limits."""
     public_url(url)
@@ -291,11 +313,27 @@ def full_page(url):
                 except Exception:route.abort()
             context.route("**/*",route_handler)
             page=context.new_page()
-            response=page.goto(url,wait_until="domcontentloaded",timeout=30000);page.wait_for_timeout(1500)
+            documents=[]
+            def observe(resp):
+                if resp.request.is_navigation_request() and resp.frame==page.main_frame:
+                    documents.append(resp)
+            page.on("response",observe)
+            try:
+                response=page.goto(url,wait_until="domcontentloaded",timeout=30000)
+            except Exception as exc:
+                if documents and documents[-1].status>=400:
+                    raise ValueError(f"HTTP {documents[-1].status}. Navegação interrompida, sem imagem. {exc}") from exc
+                raise
+            page.wait_for_timeout(1500)
             public_url(page.url)
             scroll=prepare_page(page)
             public_url(page.url)
+            final_url=page.url
+            response=documents[-1] if documents else response
+            count=len(documents)
             png=page.screenshot(full_page=True,timeout=20000)
+            if count!=len(documents) or page.url!=final_url:
+                raise ValueError("A página mudou durante a captura. Tente novamente.")
             if len(png)>MAX_PDF:raise ValueError("Imagem integral excessiva")
             from PIL import Image
             with Image.open(io.BytesIO(png)) as image:w,h=image.size
@@ -303,7 +341,7 @@ def full_page(url):
             redirects=[];request=response.request if response else None
             while request is not None and len(redirects)<32:
                 redirects.append(request.url);request=request.redirected_from
-            meta={"url":url,"url_final":page.url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":("Edge" if os.name=="nt" else "Chromium")+" headless local, perfil isolado, conteúdo renderizado; rolagem limitada, completude não garantida","rolagem":scroll,"captura":now()}
+            meta={"url":url,"url_final":final_url,"status":response.status if response else None,"redirecionamentos":list(reversed(redirects)),"dimensoes_px":[w,h],"browser":browser.version,"metodo":("Edge" if os.name=="nt" else "Chromium")+" headless local, perfil isolado, conteúdo renderizado; rolagem limitada, completude não garantida","rolagem":scroll,"captura":now()}
             return png,meta
         finally:browser.close()
 
@@ -313,7 +351,10 @@ def collect_full_page(s,url,fetch=full_page):
     try:
         png,meta=fetch(url)
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png)>MAX_PDF:raise ValueError("PNG inválido")
-        e=s.capture(png,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
-        _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=meta["status"],**({"rolagem":meta["rolagem"]} if "rolagem" in meta else {}))
+        status=meta["status"]
+        notice=http_notice(status)
+        e=s.capture(png,status_http=status,aviso_http=notice,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
+        _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=status,url_final=meta.get("url_final",url),**({"rolagem":meta["rolagem"]} if "rolagem" in meta else {}))
+        if notice:s.event("web_aviso",motivo=notice,referencia_seq=e["seq"])
         return e
-    except Exception as exc:s.event("falha_web",url=url,motivo=str(exc)[:1500]);raise
+    except Exception as exc:s.event("falha_web",url=url,motivo=web_error(exc),detalhe=str(exc)[:1500]);raise

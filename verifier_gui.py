@@ -2,9 +2,18 @@
 import json, sys
 from pathlib import Path
 
+def failure_message(error):
+    lower=error.lower()
+    if any(t in lower for t in ("bad offset","central directory","not a zip","bad crc","bad magic","truncated file")):
+        return "Não foi possível ler a estrutura do ZIP. Confira se a cópia está completa."
+    if any(t in lower for t in ("openssl","cms verification","verify error","verification failure")):
+        return "Falha na conferência criptográfica. Consulte os detalhes técnicos."
+    return error[:260] or "Erro durante a verificação."
+
+
 def dialog(parent=None, embedded=False):
     from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QFileDialog,QPlainTextEdit,QCheckBox,QMessageBox,QFormLayout,QScrollArea,QLayout,QGridLayout)
-    from PySide6.QtCore import QTimer,QUrl
+    from PySide6.QtCore import QTimer,QUrl,Qt
     from PySide6.QtGui import QDesktopServices
     import threading
     from audit import verify_all,export_verification,export_verification_pdf,verification_summary
@@ -35,7 +44,7 @@ def dialog(parent=None, embedded=False):
         b.clicked.connect(pick);row.addWidget(b);pickers.append(b);form.addRow(tr(label),row)
     l.addLayout(form)
     online=QCheckBox(tr("Consultar também Bitcoin pela internet (opcional)"));l.addWidget(online)
-    status=QLabel(tr("Aguardando arquivos."));status.setWordWrap(True);status.setObjectName("warning");l.addWidget(status)
+    status=QLabel(tr("Aguardando arquivos."));status.setTextFormat(Qt.TextFormat.PlainText);status.setWordWrap(True);status.setObjectName("warning");l.addWidget(status)
     summary=QLabel();summary.setWordWrap(True);summary.setTextInteractionFlags(__import__("PySide6.QtCore",fromlist=["Qt"]).Qt.TextInteractionFlag.TextSelectableByMouse);l.addWidget(summary)
     details=QPlainTextEdit();details.setReadOnly(True);details.setMinimumHeight(100);details.setAccessibleName(tr("Detalhes técnicos"));details.hide();l.addWidget(details,1)
     toggle=QPushButton(tr("Detalhes técnicos"));toggle.setCheckable(True);toggle.toggled.connect(details.setVisible);l.addWidget(toggle);l.addStretch()
@@ -73,7 +82,10 @@ def dialog(parent=None, embedded=False):
             status.setText(tr("Use pasta isoladamente; para verificar MP4 externo, selecione também o PDF."));return
         invalidate();scope=revision
         try:stamp=identity(args)
-        except OSError as e:status.setText(str(e));return
+        except OSError as e:
+            status.setText("Não foi possível acessar os arquivos selecionados.")
+            details.setPlainText(str(e))
+            return
         status.setText(tr("Conferindo integridade; aguarde…"));run.setEnabled(False)
         for w in [*files.values(),*pickers,online]:w.setEnabled(False)
         state.clear();state["scope"]=scope
@@ -86,7 +98,7 @@ def dialog(parent=None, embedded=False):
                 if identity(args)!=stamp:raise ValueError("Arquivos alterados durante a conferência.")
                 result["entradas_verificadas"]={k:Path(v).name for k,v in zip(files,args) if v}
                 state["result"]=result;state["identity"]=stamp
-            except Exception as e:state["error"]=str(e)
+            except Exception as e:state["error"]=str(e) or type(e).__name__
         state["worker"]=threading.Thread(target=work,daemon=True);state["worker"].start();timer.start()
     def poll():
         if state["worker"].is_alive():return
@@ -99,7 +111,11 @@ def dialog(parent=None, embedded=False):
             details.setPlainText(json.dumps(result,ensure_ascii=False,indent=2))
             # Directory trees may change without parent timestamps changing: do not export stale folder results.
             save.setEnabled(not bool(inputs()[3]));pdfsave.setEnabled(not bool(inputs()[3]))
-        else:status.setText(tr("Falha na conferência: ")+state.get("error",""))
+        else:
+            error=state["error"]
+            status.setText(tr("Falha na conferência: ")+failure_message(error))
+            details.setPlainText(error[:8000])
+            summary.setText("Conferência interrompida. Consulte os detalhes técnicos antes de compartilhar o diagnóstico.")
     def export(as_pdf=False):
         try:
             if "result" not in state or identity(inputs())!=state.get("identity"):invalidate();return

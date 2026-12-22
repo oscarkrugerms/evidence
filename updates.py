@@ -176,14 +176,15 @@ def handoff(exe, digest):
     raw=manifest.read_bytes()
     update_auth.verify(raw,manifest.with_name(manifest.name+".sig").read_bytes())
     if manifest_hash(raw,exe.name)!=digest:raise ValueError("Manifesto assinado divergente")
+    from core import hashfile
+    if hashfile(exe)!=digest:raise ValueError("SHA-256 divergente antes da instalação")
     if os.name!="nt":
         import sys,zipfile
-        from core import hashfile,safe,unique_paths
+        from core import safe,unique_paths
         from linux_support import state_dir
         root=Path(__file__).resolve().parent
         if root!=(state_dir().parent/"current").resolve():raise RuntimeError("Use a instalação oficial para atualizar.")
         exe=Path(exe).resolve()
-        if hashfile(exe)!=digest:raise ValueError("SHA-256 divergente antes da instalação")
         stage=Path(tempfile.mkdtemp(prefix="linux-stage-",dir=exe.parent))
         with zipfile.ZipFile(exe) as z:
             names=unique_paths(z.namelist())

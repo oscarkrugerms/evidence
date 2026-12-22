@@ -102,14 +102,55 @@ class Recorder:
         if forced or self.proc.returncode!=0 or not requested or not any(e["tipo"]=="segmento_video" for e in self.s.events):
             self.s.event("falha_gravacao",motivo="Gravação não concluída normalmente ou sem segmentos. Consulte log.")
 
-def consolidate_mp4(s):
+def decode_ok(ff,path):
+    # Restrict recovered input to local Matroska or MP4, never auto-open playlists.
+    fmt="matroska" if path.suffix==".mkv" else "mov"
+    result=subprocess.run([str(ff),"-nostdin","-v","error","-xerror","-protocol_whitelist","file",
+        "-f",fmt,"-i",str(path),"-map","0:v:0","-f","null","-"],capture_output=True,
+        timeout=1800,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    return result.returncode==0 and not result.stderr.strip()
+
+
+def recover_video(s):
+    import re, math
+    from core import hashfile
+    names=sorted(n for n in s.registered() if re.fullmatch(r"Video/Segmento-[0-9]{6}\.mkv",n))
+    if not names or (s.root/"Video/Gravacao-consolidada.mp4").exists():return
+    prefix=[]
+    known=s.registered()
+    reason=""
+    try:
+        ff,probe=locate()
+        for i,name in enumerate(names):
+            if name!=f"Video/Segmento-{i:06d}.mkv":
+                reason=f"Falta o segmento {i:06d}."
+                break
+            path=s.root/name
+            if hashfile(path)!=known[name]["sha256"]:raise ValueError("Segmento divergente.")
+            if not decode_ok(ff,path):
+                reason=f"{name} apresentou erro de decodificação."
+                break
+            info=probe_video(probe,path)
+            seconds=float(info.get("duracao_s") or 0)
+            if not info["legivel_ffprobe"] or not math.isfinite(seconds) or seconds<=0:
+                reason=f"{name} sem duração verificável."
+                break
+            prefix.append({**known[name],**info})
+        if not prefix:raise ValueError(reason)
+        note=f"MP4 parcial com {len(prefix)} de {len(names)} segmentos encontrados. Continuidade não confirmada. "+reason
+        consolidate_mp4(s,recovered=prefix,note=note.strip())
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        s.event("falha_mp4",motivo="Recuperação parcial sem MP4. MKVs preservados. "+str(exc)[:500])
+
+
+def consolidate_mp4(s,*,recovered=None,note=""):
     """Remux the registered, contiguous, readable MKV segments. No source edits."""
     import re, uuid
     from core import hashfile
     ff,probe=locate()
-    es=sorted((e["dados"] for e in s.events if e["tipo"]=="segmento_video"),key=lambda d:d["arquivo"])
+    es=recovered if recovered is not None else sorted((e["dados"] for e in s.events if e["tipo"]=="segmento_video"),key=lambda d:d["arquivo"])
     if not es:raise ValueError("Nenhum segmento registrado para consolidar.")
-    if any(e["tipo"]=="falha_gravacao" for e in s.events):
+    if recovered is None and any(e["tipo"]=="falha_gravacao" for e in s.events):
         raise ValueError("Gravação interrompida: preserve os segmentos sem produzir um vídeo contínuo.")
     for i,d in enumerate(es):
         if d["arquivo"]!=f"Video/Segmento-{i:06d}.mkv" or not d.get("legivel_ffprobe"):
@@ -126,6 +167,8 @@ def consolidate_mp4(s):
              "-map","0:v:0","-c:v","copy","-an","-movflags","+faststart","-n",tmp.relative_to(s.root).as_posix()]
         r=subprocess.run(cmd,cwd=s.root,capture_output=True,timeout=1800,creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
         if r.returncode:raise RuntimeError(r.stderr.decode("utf-8","replace")[-1500:])
+        if recovered is not None and (r.stderr.strip() or not decode_ok(ff,tmp)):
+            raise RuntimeError("Falha na decodificação do MP4 parcial.")
         info=probe_video(probe,tmp)
         if not info["legivel_ffprobe"]:raise RuntimeError("MP4 resultante ilegível.")
         # Preserve all source files; reject an unexpectedly short output.
@@ -138,7 +181,7 @@ def consolidate_mp4(s):
                 out.flush();os.fsync(out.fileno())
             except BaseException:
                 out.close();target.unlink(missing_ok=True);raise
-        return s.register(target.relative_to(s.root).as_posix(),"video_derivado",metodo="Remux H.264 sem recodificação",
+        return s.register(target.relative_to(s.root).as_posix(),"video_parcial" if recovered is not None else "video_derivado",**({"observacao":note} if note else {}),metodo="Remux H.264 sem recodificação",
                           fontes=[{"arquivo":d["arquivo"],"sha256":d["sha256"]} for d in es],**info)
     finally:
         listing.unlink(missing_ok=True);tmp.unlink(missing_ok=True)

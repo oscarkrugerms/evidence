@@ -120,7 +120,10 @@ def narrative(executive,events,warnings,html=False):
         where=f"no interior do pacote eletrônico {package['arquivo']}" if package else "entre os arquivos preservados"
         text=f"O arquivo eletrônico {name} encontra-se preservado {where}, e sua impressão digital SHA-256 integra "+("o relatório PDF assinado correspondente." if html else "este documento assinado.")
         derived=any(e["tipo"]=="video_derivado" and e.get("dados",{}).get("arquivo")==name and e["dados"].get("sha256")==video.get("sha256") for e in events)
-        if derived:
+        partial=any(e["tipo"]=="video_parcial" and e["dados"].get("arquivo")==name and e["dados"].get("sha256")==video.get("sha256") for e in events)
+        if partial:
+            text+=" O MP4 é parcial. O diário identifica os segmentos utilizados após a interrupção. Não há confirmação de continuidade ou de cobertura integral da sessão."
+        elif derived:
             text+=" A derivação do vídeo a partir dos segmentos originais está registrada no diário de eventos."
         else:
             text+=" O arquivo foi recuperado; a derivação a partir de segmentos originais, a procedência e a continuidade da gravação não foram confirmadas. A conferência de integridade identifica os bytes recuperados."

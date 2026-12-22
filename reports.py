@@ -16,7 +16,7 @@ LABELS={"web_solicitada":"Solicitação de captura web","captura_cancelada":"Cap
 "segmento_video":"Segmento de vídeo preservado","gravacao_encerrada":"Gravação encerrada","encerramento":"Encerramento administrativo",
 "encerramento_recuperado":"Encerramento por recuperação","interrupcao":"Interrupção","falha_gravacao":"Falha de gravação","observacao":"Observação do operador",
 "artefato_recuperado":"Artefato recuperado","diario_parcial":"Diário parcial preservado","falha_captura":"Falha/cancelamento de captura",
-"fim_coleta":"Fim da coleta","selecao_relatorio":"Seleção de registros no relatório","video_derivado":"MP4 derivado dos segmentos","falha_mp4":"Falha na consolidação MP4","log_gravacao":"Log da gravação preservado","selagem_planejada":"Opções de selagem registradas"}
+"fim_coleta":"Fim da coleta","selecao_relatorio":"Seleção de registros no relatório","video_parcial":"MP4 parcial recuperado","video_derivado":"MP4 derivado dos segmentos","falha_mp4":"Falha na consolidação MP4","log_gravacao":"Log da gravação preservado","selagem_planejada":"Opções de selagem registradas"}
 def duration_seconds(value):
     import math
     try:
@@ -25,11 +25,16 @@ def duration_seconds(value):
     except (ValueError,TypeError,OverflowError):pass
     return "não informada"
 
+def clock_text(item):
+    text={"epoca_alterada":"O contador de tempo reiniciou. Não é possível medir o intervalo entre os registros por esse contador.",
+          "divergencia_relogio":f"Diferença entre o relógio local e o contador de tempo ({item.get('delta_s')} s)."}
+    return f"Evento {item['seq']} — "+text.get(item["estado"],"Comparação de horários inconclusiva.")
+
 def description(e,labels):
     d=e["dados"];typ=e["tipo"]
     if typ.startswith("web_") or typ=="falha_web":return " · ".join(str(d[k]) for k in ("url","arquivo","estado","motivo") if k in d)
     if typ=="inicio":return MODES.get(d.get("modo"),d.get("modo",""))
-    if typ=="captura":return labels.get(e["seq"],"Tela integral de contexto")+" — aquisição: "+br(acquisition(e))+(" — "+d["url"] if d.get("origem")=="web_local" else "")
+    if typ=="captura":return labels.get(e["seq"],"Tela integral de contexto")+" — aquisição: "+br(acquisition(e))+(" — "+d["url"] if d.get("origem")=="web_local" else "")+(" — "+d["aviso_http"] if d.get("aviso_http") else "")
     if typ=="selecao_relatorio":return ", ".join(labels.get(i,str(i)) for i in d["capturas_seq"]) or "Sem imagens destacadas (originais preservados)"
     if typ=="observacao":
         scope={"sessao":"Sessão","ultima":"Última captura","proxima":"Próxima captura"}.get(d.get("vinculo"),"Sessão")
@@ -74,7 +79,7 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     stop=next((e for e in reversed(s.events) if e["tipo"]=="fim_coleta"),end)
     images,selected,general=model(s.events)
     videos=[e for e in s.events if e["tipo"]=="segmento_video"]
-    derived=[e for e in s.events if e["tipo"]=="video_derivado"]
+    derived=[e for e in s.events if e["tipo"] in ("video_derivado","video_parcial")]
     contexts=[e for e in s.events if e["tipo"]=="captura" and e["dados"].get("papel")=="contexto"]
     warnings=[e for e in s.events if e["tipo"] in ("interrupcao","falha_gravacao","falha_captura","artefato_recuperado","diario_parcial","falha_mp4","falha_web","web_aviso") or e["tipo"]=="segmento_video" and not e["dados"].get("legivel_ffprobe")]
     labels={x["event"]["seq"]:f'Captura {x["number"]:02d}' for x in images}
@@ -84,13 +89,13 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     dur=duration(stop["monotonico_ns"]-start["monotonico_ns"]) if start["epoca_monotonica"]==stop["epoca_monotonica"] else "Indeterminada (interrupção)"
     state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Coleta encerrada sem ocorrências de aquisição registradas"
     fields=[("Identificador",root.name),("Responsável pela coleta",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
-            ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Fim da coleta",br(stop["local"])),
+            ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Recuperação concluída (fim da coleta desconhecido)" if stop["tipo"]=="encerramento_recuperado" else "Fim da coleta",br(stop["local"])),
             ("Duração registrada",dur),("Estado",state)]
     def count(n,one,many):return f"{n} "+(one if n==1 else many)
     regions=sum(bool(x['event']['dados'].get('regiao_px')) for x in images)
     summary=", ".join((count(len(images),"captura principal","capturas principais")+" ("+count(regions,"região","regiões")+")",count(len(contexts),"imagem de contexto","imagens de contexto"),count(len(videos),"segmento de vídeo","segmentos de vídeo"),count(len(warnings),"ocorrência de aquisição","ocorrências de aquisição")))+"."
     web=web_rows(s.events);clock=clock_findings(s.events)
-    if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') for e in s.events)} registro(s) web preservado(s)."
+    if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') or (e['tipo']=='captura' and e['dados'].get('origem')=='web_local') for e in s.events)} registro(s) web preservado(s)."
     selection=f"{len(selected)} de {len(images)} "+("captura principal destacada." if len(images)==1 and len(selected)==1 else "capturas principais destacadas.")+" Todos os originais e observações continuam disponíveis no dossiê integral."
     lim=LIMIT+" Horários do diário são os registrados pelo equipamento; consultas NTP não são carimbos de tempo autenticados. O vídeo, quando produzido, não possui áudio."
     time_fields=final_fields if final_fields is not None else temporal_fields(root,s.events)
@@ -101,7 +106,10 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         return desc
     def metadata(x):
         e=x["event"];dd=e["dados"];dim=dd.get("dimensoes_px")
-        return ("Página web integral (navegador local)" if dd.get("origem")=="web_local" else "Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
+        label="Região selecionada" if dd.get("regiao_px") else "Tela integral"
+        if dd.get("origem")=="web_local":
+            label=dd.get("aviso_http") or "Página web integral (modo de captura local) · Completude não garantida."
+        return label+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
     def note_text(n):return f'Observação declarada ({n["time"]}): {n["text"]}'
     h=['''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de coleta</title><style>
 h2,h3{break-after:avoid;page-break-after:avoid}
@@ -119,7 +127,7 @@ h2,h3{break-after:avoid;page-break-after:avoid}
         h.append('<h2>Preservação web</h2><p>Resultados observados na aquisição; arquivos originais no dossiê.</p><ul>')
         for seq,kind,value in web:h.append(f'<li>{E(seq)} — {E(LABELS.get(kind,kind))}: {E(value)}</li>')
         h.append('</ul>')
-    if clock:h.append('<h2>Consistência do relógio</h2><p>'+E(json.dumps(clock,ensure_ascii=False))+'</p>')
+    if clock:h.append('<h2>Consistência do relógio</h2><p>'+E(" ".join(map(clock_text,clock)))+'</p>')
     if not executive:
         h.append('<h2>Integridade e referência temporal</h2><dl>')
         for k,v in time_fields:h.append(f'<dt>{E(k)}</dt><dd>{E(v)}</dd>')
@@ -221,7 +229,7 @@ h2,h3{break-after:avoid;page-break-after:avoid}
         for seq,kind,value in web:story.append(p(seq+" — "+LABELS.get(kind,kind)+": "+value,"Small"))
     if clock:
         story.append(p("Consistência do relógio","Section"))
-        for item in clock:story.append(p(str(item),"Small"))
+        for item in clock:story.append(p(clock_text(item),"Small"))
     if general:
         story.append(p("Observações gerais","Section"))
         for n in general:story.append(p(note_text(n),"Note"))
