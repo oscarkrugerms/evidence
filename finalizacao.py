@@ -180,6 +180,16 @@ def session_versions(root):
                 emissions.append(d)
         except (OSError,ValueError):pass
     return acquired,emissions
+def ocsp_explanation(result):
+    state=result.get("estado")
+    if state=="bom_na_consulta":return "A resposta OCSP indicou situação regular no período informado. Esta consulta é histórica."
+    if state=="revogado":return "A resposta OCSP indicou revogação."
+    expired="fora da janela" in str(result.get("detalhe","")).lower()
+    return ("A resposta estava fora do período válido e foi descartada. " if expired else "")+(
+        "A consulta OCSP foi inconclusiva. Isso não indica revogação nem confirma regularidade. "
+        "A lista de revogação (CRL) e a verificação do carimbo são avaliadas separadamente.")
+
+
 def status(root):
     folder=location(root);results=latest(root)
     if any(folder.glob("Emissao-*/Relatorio-definitivo-assinado.pdf")):
@@ -254,7 +264,7 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
         c=json.loads(attachment_data["FreeTSA-CRL-consulta.json"])
         story.extend([p("Consulta de revogação FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p("A CRL assinada é conferida na data registrada de consulta, não constitui prova retroativa nem comprovação de revogação atual em verificações futuras.")])
     if "FreeTSA-OCSP-consulta.json" in attachment_data:
-        c=json.loads(attachment_data["FreeTSA-OCSP-consulta.json"]);story.extend([p("Consulta OCSP FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p("Estado do certificado TSA no período da resposta assinada; não é consulta de revogação atual.")])
+        c=json.loads(attachment_data["FreeTSA-OCSP-consulta.json"]);story.extend([p("Consulta OCSP FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p(ocsp_explanation(c))])
     story.append(p("Os arquivos de captura incorporados são cópias byte a byte; o manifesto permite verificar também os originais externos. Vídeo permanece no dossiê."))
     appendix=io.BytesIO()
     def footer(c,doc):

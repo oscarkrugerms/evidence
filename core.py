@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, time, uuid, zipfile, platform
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-VERSION = "3.2.2"
+VERSION = "3.2.3"
 ZERO = "0"*64
 LIMIT = "O registro documenta o conteúdo exibido durante a sessão. Integridade dos arquivos, identificação do signatário e referência temporal são verificações distintas; não autenticam, por si, a origem remota ou a veracidade do conteúdo exibido."
 def now():
@@ -160,6 +160,8 @@ class Session:
                 for n in entries(root):
                     if n in s.registered() or n in (".lock","Eventos.jsonl","Relatorio.html","Relatorio.pdf","Relatorio.pdf.tmp","Sessao.json","Verificar.ps1","Verificar.sh"): continue
                     s.register(n,"artefato_recuperado",observacao="Encontrado após interrupção; aquisição não confirmada pelo diário.")
+                from recording import recover_video
+                recover_video(s)
                 s.event("encerramento_recuperado")
             return s
         except BaseException: s.close(); raise
@@ -197,7 +199,13 @@ def verify(source):
                 if fhash(n)!=h:raise ValueError("Certificação suplementar divergente: "+n)
                 extra.add(n)
             extra.add("Certificacao/SHA256SUMS.txt")
-        if names!=set(expected)|{"SHA256SUMS.txt"}|extra or extra.intersection(expected): raise ValueError("Arquivos ausentes ou extras")
+        required=set(expected)|{"SHA256SUMS.txt"}|extra
+        if names!=required or extra.intersection(expected):
+            issues=[]
+            for label,items in (("Ausentes",required-names),("Extras",names-required),("Sobrepostos",extra.intersection(expected))):
+                if items:
+                    issues.append(f"{label} ({len(items)}): "+", ".join(repr(n[:150]) for n in sorted(items)[:5]))
+            raise ValueError("Arquivos ausentes ou extras. "+" / ".join(issues))
         for n,h in expected.items():
             if fhash(n)!=h: raise ValueError("Hash divergente: "+n)
         if "Eventos.jsonl" in expected:

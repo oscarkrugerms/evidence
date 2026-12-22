@@ -3,7 +3,7 @@ name: Instalador Evidence Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main, candidate/3.1.1, candidate/3.2.0, candidate/3.2.1, candidate/3.2.2]
+    branches: [main, candidate/3.1.1, candidate/3.2.0, candidate/3.2.1, candidate/3.2.2, candidate/3.2.3]
     paths:
       - 'installer/**'
       - '*.py'

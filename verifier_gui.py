@@ -2,6 +2,15 @@
 import json, sys
 from pathlib import Path
 
+def failure_message(error):
+    lower=error.lower()
+    if any(t in lower for t in ("bad offset","central directory","not a zip","bad crc","bad magic","truncated file")):
+        return "Não foi possível ler a estrutura do ZIP. Confira se a cópia está completa."
+    if any(t in lower for t in ("openssl","cms verification","verify error","verification failure")):
+        return "Falha na conferência criptográfica. Consulte os detalhes técnicos."
+    return error[:260] or "Erro durante a verificação."
+
+
 def dialog(parent=None, embedded=False):
     from PySide6.QtWidgets import (QWidget,QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QLineEdit,QFileDialog,QPlainTextEdit,QCheckBox,QMessageBox,QFormLayout,QScrollArea,QLayout,QGridLayout)
     from PySide6.QtCore import QTimer,QUrl
@@ -86,7 +95,7 @@ def dialog(parent=None, embedded=False):
                 if identity(args)!=stamp:raise ValueError("Arquivos alterados durante a conferência.")
                 result["entradas_verificadas"]={k:Path(v).name for k,v in zip(files,args) if v}
                 state["result"]=result;state["identity"]=stamp
-            except Exception as e:state["error"]=str(e)
+            except Exception as e:state["error"]=str(e) or type(e).__name__
         state["worker"]=threading.Thread(target=work,daemon=True);state["worker"].start();timer.start()
     def poll():
         if state["worker"].is_alive():return
@@ -99,7 +108,11 @@ def dialog(parent=None, embedded=False):
             details.setPlainText(json.dumps(result,ensure_ascii=False,indent=2))
             # Directory trees may change without parent timestamps changing: do not export stale folder results.
             save.setEnabled(not bool(inputs()[3]));pdfsave.setEnabled(not bool(inputs()[3]))
-        else:status.setText(tr("Falha na conferência: ")+state.get("error",""))
+        else:
+            error=state["error"]
+            status.setText(tr("Falha na conferência: ")+failure_message(error))
+            details.setPlainText(error[:8000])
+            summary.setText("Conferência interrompida. Consulte os detalhes técnicos antes de compartilhar o diagnóstico.")
     def export(as_pdf=False):
         try:
             if "result" not in state or identity(inputs())!=state.get("identity"):invalidate();return
