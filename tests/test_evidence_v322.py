@@ -132,6 +132,25 @@ class Regression323(unittest.TestCase):
                 self.assertIn("/final",str(web_rows(s.events)))
             finally:s.close()
 
+    def test_local_report_warning(self):
+        from PIL import Image
+        from core import now
+        import io
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,"web","","Teste","",None)
+            try:
+                buf=io.BytesIO()
+                Image.new("RGB",(100,80)).save(buf,format="PNG")
+                web.collect_full_page(s,"https://example.org",lambda url:(buf.getvalue(),
+                    dict(metodo="teste",captura=now(),dimensoes_px=[100,80],status=403,url_final=url)))
+                s.event("encerramento")
+                publish(s)
+                html=(s.root/"Relatorio.html").read_text(encoding="utf8")
+                self.assertIn("1 registro(s) web",html)
+                self.assertIn("HTTP 403",html)
+                self.assertNotIn("Página web integral",html)
+            finally:s.close()
+
     def test_errors(self):
         from reports import clock_text
         from verifier_gui import failure_message

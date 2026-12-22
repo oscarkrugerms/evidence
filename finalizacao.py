@@ -375,9 +375,10 @@ def finalize(root,thumb,online=True,mode="imediato"):
         executive["package"]=package
         video=root/"Video"/"Gravacao-consolidada.mp4"
         if video.is_file():
-            e=next((e for e in events if e["tipo"]=="video_derivado" and e["dados"]["arquivo"]=="Video/Gravacao-consolidada.mp4"),None)
+            e=next((e for e in events if e["tipo"] in ("video_derivado","video_parcial") and e["dados"]["arquivo"]=="Video/Gravacao-consolidada.mp4"),None)
             if e is not None:
-                executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP)","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
+                label="no ZIP, parcial após interrupção" if e["tipo"]=="video_parcial" else "no ZIP"
+                executive["video"]={"arquivo":f"Video/Gravacao-consolidada.mp4 ({label})","bytes":video.stat().st_size,"sha256":e["dados"]["sha256"],"duracao_s":e["dados"].get("duracao_s")}
             else:
                 # Recovery proves the bytes found, not continuity or origin of the remux.
                 executive["video"]={"arquivo":"Video/Gravacao-consolidada.mp4 (no ZIP; recuperado; derivação e continuidade não confirmadas)","bytes":video.stat().st_size,"sha256":hashfile(video),"duracao_s":None}

@@ -1,3 +1,7 @@
+Evidence 3.2.3 — candidata Windows
+Regressões em Regression323 (test_evidence_v322.py). Conferir o resultado da suíte no GitHub Actions.
+Retestar fisicamente HTTP 403 e 503, MP4 parcial, instalação, atualização autenticada e reversão.
+
 Evidence 3.2.2 — candidata; regressão local Linux (Qt offscreen)
 125 testes: 122 aprovados, 3 ignorados (X11 real, OTS indisponível e PowerShell Windows).
 EVD-17 a EVD-29: nove novas regressões e teclado de região exercitado no teste histórico.

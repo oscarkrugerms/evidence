@@ -89,13 +89,13 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     dur=duration(stop["monotonico_ns"]-start["monotonico_ns"]) if start["epoca_monotonica"]==stop["epoca_monotonica"] else "Indeterminada (interrupção)"
     state="Recuperada após interrupção" if end["tipo"]=="encerramento_recuperado" else "Encerrada com ocorrências" if warnings else "Coleta encerrada sem ocorrências de aquisição registradas"
     fields=[("Identificador",root.name),("Responsável pela coleta",d["operador"]),("Caso / processo",d["caso"] or "Não informado"),("Finalidade",d["finalidade"] or "Não informada"),
-            ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Fim da coleta",br(stop["local"])),
+            ("Modalidade",MODES.get(d["modo"],d["modo"])),("Início",br(start["local"])),("Recuperação concluída (fim da coleta desconhecido)" if stop["tipo"]=="encerramento_recuperado" else "Fim da coleta",br(stop["local"])),
             ("Duração registrada",dur),("Estado",state)]
     def count(n,one,many):return f"{n} "+(one if n==1 else many)
     regions=sum(bool(x['event']['dados'].get('regiao_px')) for x in images)
     summary=", ".join((count(len(images),"captura principal","capturas principais")+" ("+count(regions,"região","regiões")+")",count(len(contexts),"imagem de contexto","imagens de contexto"),count(len(videos),"segmento de vídeo","segmentos de vídeo"),count(len(warnings),"ocorrência de aquisição","ocorrências de aquisição")))+"."
     web=web_rows(s.events);clock=clock_findings(s.events)
-    if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') for e in s.events)} registro(s) web preservado(s)."
+    if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') or (e['tipo']=='captura' and e['dados'].get('origem')=='web_local') for e in s.events)} registro(s) web preservado(s)."
     selection=f"{len(selected)} de {len(images)} "+("captura principal destacada." if len(images)==1 and len(selected)==1 else "capturas principais destacadas.")+" Todos os originais e observações continuam disponíveis no dossiê integral."
     lim=LIMIT+" Horários do diário são os registrados pelo equipamento; consultas NTP não são carimbos de tempo autenticados. O vídeo, quando produzido, não possui áudio."
     time_fields=final_fields if final_fields is not None else temporal_fields(root,s.events)
@@ -106,7 +106,10 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
         return desc
     def metadata(x):
         e=x["event"];dd=e["dados"];dim=dd.get("dimensoes_px")
-        return ("Página web integral (navegador local)" if dd.get("origem")=="web_local" else "Região selecionada" if dd.get("regiao_px") else "Tela integral")+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
+        label="Região selecionada" if dd.get("regiao_px") else "Tela integral"
+        if dd.get("origem")=="web_local":
+            label=dd.get("aviso_http") or "Página web integral (modo de captura local) · Completude não garantida."
+        return label+" · "+(" × ".join(map(str,dim))+" px · " if dim else "")+br(acquisition(e))
     def note_text(n):return f'Observação declarada ({n["time"]}): {n["text"]}'
     h=['''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Relatório de coleta</title><style>
 h2,h3{break-after:avoid;page-break-after:avoid}
