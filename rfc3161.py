@@ -233,8 +233,7 @@ def verify_ocsp(raw,root,leaf,at):
     rows=list(response.responses);cert=load_pem_x509_certificate(leaf)
     if len(rows)!=1 or rows[0].serial_number!=cert.serial_number:raise ValueError("Serial OCSP divergente")
     row=rows[0];before=row.this_update_utc;after=row.next_update_utc;produced=response.produced_at_utc
-    if after is None or before>when or when>after or produced>when or (when-before).total_seconds()>86400*7:
-        raise ValueError("Resposta OCSP fora da janela de validade")
+    check_ocsp_times(before,after,produced,when)
     with tempfile.TemporaryDirectory() as td:
         d=Path(td);(d/"root").write_bytes(root);(d/"leaf").write_bytes(leaf);(d/"raw").write_bytes(raw);(d/"empty").mkdir()
         args=("ocsp","-respin",d/"raw","-issuer",d/"root","-"+row.hash_algorithm.name,"-cert",d/"leaf","-CAfile",d/"root","-CApath",d/"empty","-no-CAstore","-no_nonce","-attime",int(when.timestamp()))
@@ -248,12 +247,26 @@ def verify_ocsp(raw,root,leaf,at):
         if not re.search(r":\s*"+{"bom_na_consulta":"good","revogado":"revoked","desconhecido":"unknown"}[state]+r"\s*$",details,re.M):raise ValueError("Estado OCSP não confirmado pelo OpenSSL")
     return {"estado":state,"consulta_utc":at,"sha256_ocsp":hashlib.sha256(raw).hexdigest(),"this_update":before.isoformat(),"next_update":after.isoformat(),"produced_at":produced.isoformat(),"serial":format(cert.serial_number,"X")}
 
+def check_ocsp_times(before,after,produced,when):
+    for invalid,reason in [
+        (after is None,"sem próxima atualização informada"),
+        (before>when,"início posterior à consulta"),
+        (after is not None and when>after,"prazo de atualização vencido"),
+        (produced>when,"produção posterior à consulta"),
+        ((when-before).total_seconds()>86400*7,"atualização anterior a sete dias")]:
+        if invalid:raise ValueError("Resposta OCSP fora da janela de validade — "+reason)
+
 def consult_ocsp(parts):
+    raw=None
     try:
         root,leaf=parts["raiz.pem"],parts["tsa.pem"];pem_pin(root,ROOT_PIN);pem_pin(leaf,LEAF_PIN)
         with tempfile.TemporaryDirectory() as td:
             d=Path(td);(d/"root").write_bytes(root);(d/"leaf").write_bytes(leaf)
             run("ocsp","-issuer",d/"root","-sha512","-cert",d/"leaf","-url",OCSP_URL,"-no_nonce","-timeout",6,"-respout",d/"raw","-CAfile",d/"root","-no-CApath","-no-CAstore")
+            if not 0<(d/"raw").stat().st_size<=262144:raise ValueError("Tamanho OCSP inválido")
             raw=(d/"raw").read_bytes()
         return verify_ocsp(raw,root,leaf,datetime.now(timezone.utc).isoformat()),raw
-    except Exception as e:return {"estado":"indisponivel","consulta_utc":datetime.now(timezone.utc).isoformat(),"detalhe":str(e)[:500]},None
+    except Exception as e:
+        result={"estado":"indisponivel","consulta_utc":datetime.now(timezone.utc).isoformat(),"detalhe":str(e)[:500]}
+        if raw:result["sha256_diagnostico"]=hashlib.sha256(raw).hexdigest()
+        return result,raw

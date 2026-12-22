@@ -3,7 +3,7 @@ import hashlib, json, os, re, shutil, time, uuid, zipfile, platform
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-VERSION = "3.2.3"
+VERSION = "3.2.4"
 ZERO = "0"*64
 LIMIT = "O registro documenta o conteúdo exibido durante a sessão. Integridade dos arquivos, identificação do signatário e referência temporal são verificações distintas; não autenticam, por si, a origem remota ou a veracidade do conteúdo exibido."
 def now():
@@ -130,7 +130,7 @@ class Session:
                 raise ValueError("Artefato registrado divergente: "+n)
     def close(self): self.lock.close()
     @classmethod
-    def recover(cls,root):
+    def recover(cls,root,compare_frames=False):
         root=Path(root); lock=Lock(root/".lock")
         try:
             if (root/"SHA256SUMS.txt").exists(): raise ValueError("Sessão já publicada; use verificar")
@@ -155,12 +155,13 @@ class Session:
             if not s.events or s.events[0]["tipo"]!="inicio": raise ValueError("Diário sem início")
             s.check_registered()
             if s.events[-1]["tipo"] not in ("encerramento","encerramento_recuperado"):
-                s.event("interrupcao",motivo="Sessão não encerrada normalmente; lacuna de duração desconhecida.")
+                s.event("interrupcao",motivo="Sessão não encerrada normalmente. Horário de detecção na recuperação. Instante da interrupção e duração da lacuna desconhecidos.")
                 if name: s.register(name,"diario_parcial")
                 for n in entries(root):
                     if n in s.registered() or n in (".lock","Eventos.jsonl","Relatorio.html","Relatorio.pdf","Relatorio.pdf.tmp","Sessao.json","Verificar.ps1","Verificar.sh"): continue
                     s.register(n,"artefato_recuperado",observacao="Encontrado após interrupção; aquisição não confirmada pelo diário.")
                 from recording import recover_video
+                s.compare_frames=compare_frames
                 recover_video(s)
                 s.event("encerramento_recuperado")
             return s

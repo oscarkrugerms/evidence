@@ -180,6 +180,62 @@ def session_versions(root):
                 emissions.append(d)
         except (OSError,ValueError):pass
     return acquired,emissions
+def precision_text(value):
+    import re
+    units={"seconds":"s","millis":"ms","micros":"microssegundos"}
+    fields=[]
+    for part in value.lower().split(","):
+        if part.strip().startswith("unspecified"):continue
+        match=re.fullmatch(r"\s*(0x[0-9a-f]+|\d+) (seconds|millis|micros)\s*",part)
+        if not match:return value
+        number,unit=match.groups()
+        fields.append(f"{int(number,16 if number.startswith('0x') else 10)} {units[unit]}")
+    return " + ".join(fields) or "Não especificada pelo serviço"
+
+
+def remote_pages(raw,limit):
+    import pypdfium2 as pdfium
+    from reportlab.platypus import Image
+    with pdfium.PdfDocument(raw) as doc:
+        for i in range(min(len(doc),limit)):
+            page=doc[i]
+            try:
+                w,h=page.get_size()
+                scale=min(480/w,590/h)
+                bitmap=page.render(scale=scale*2)
+                try:
+                    data=io.BytesIO()
+                    bitmap.to_pil().save(data,format="PNG")
+                    data.seek(0)
+                    yield i+1,len(doc),Image(data,width=w*scale,height=h*scale)
+                finally:bitmap.close()
+            finally:page.close()
+
+
+def append_remote(story,events,attachments,p):
+    from reportlab.platypus import PageBreak
+    import hashlib
+    remaining=24
+    for e in events:
+        if e["tipo"]!="web_remota":continue
+        d=e["dados"]
+        label=f"Web-original-{e['seq']:06d}.pdf"
+        raw=attachments.get(label)
+        story.extend([p("Captura remota FreeTSA","Copper"),p(d.get("url","")),p("Original no ZIP: "+d["arquivo"]+" | SHA-256 "+d["sha256"])])
+        if not raw or not remaining:
+            story.append(p("Prévia indisponível ou limite atingido. Consulte o original no ZIP."))
+            continue
+        if hashlib.sha256(raw).hexdigest()!=d["sha256"]:raise ValueError("PDF remoto divergente")
+        try:
+            for number,total,image in remote_pages(raw,remaining):
+                remaining-=1
+                story.extend([PageBreak(),p(f"FreeTSA · página {number} de {total}","Copper"),
+                    p("Reprodução visual. Para conferir a assinatura, abra o anexo "+label+" ou o original no ZIP."),image])
+                if not remaining and number<total:story.append(p("Prévia limitada. Demais páginas no original."))
+        except Exception:
+            story.append(p("Renderização incompleta. Consulte o PDF original no ZIP."))
+
+
 def ocsp_explanation(result):
     state=result.get("estado")
     if state=="bom_na_consulta":return "A resposta OCSP indicou situação regular no período informado. Esta consulta é histórica."
@@ -225,15 +281,15 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
     story=[p("Validação técnica e formalização","Navy"),p("Emissão imediata — FreeTSA" if mode=="imediato" else "Emissão complementar — Bitcoin (e FreeTSA quando disponível)."),table(rows),p("Referências temporais externas","Copper")]
     for k,r in results.items():
         
-        story.append(p(k))
+        from reportlab.platypus import KeepTogether
         rows=[("SHA-256",r.get("sha256",""))]
         if mode=="bitcoin" or r.get("sha256_ots"):rows.append(("Bitcoin (opcional)",label(r)))
         if "altura" in r:rows.extend([("Altura do bloco",r["altura"]),("Hash do bloco",r["bloco"]),("Horário do cabeçalho UTC",r["horario_bloco_utc"]),("Confirmações (mínimo)",r["confirmacoes"]),("Fontes","blockstream.info e mempool.space")])
         t=r.get("rfc3161",{})
         if t.get("estado")==tsa.READY:
-            rows.extend([("FreeTSA / RFC 3161","Carimbo temporal validado criptograficamente: hash, nonce, CMS e cadeia fixada"),("genTime UTC",t["gen_time_utc"]),("Horário local / intervalo",timing_text(target_timing(root,k,t))),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",("Não especificada pelo serviço" if t.get("precisao_declarada","").lower() in ("","unspecified") else t["precisao_declarada"])),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação",executive.get("crl_text","Não consultada") if executive else "Não consultada")])
+            rows.extend([("FreeTSA / RFC 3161","Carimbo temporal validado criptograficamente: hash, nonce, CMS e cadeia fixada"),("genTime UTC",t["gen_time_utc"]),("Horário local / intervalo",timing_text(target_timing(root,k,t))),("Serial / política",t.get("serial","")+" / "+t.get("politica","")),("Precisão declarada",precision_text(t.get("precisao_declarada",""))),("SHA-256 certificado TSA",t["tsa_sha256"]),("SHA-256 raiz",t["raiz_sha256"]),("Revogação",executive.get("crl_text","Não consultada") if executive else "Não consultada")])
         else:rows.append(("FreeTSA",{"sem_comprovante":"Sem comprovante","erro":"Falha na consulta","invalido_ou_indisponivel":"Comprovante inválido ou indisponível"}.get(t.get("estado"),"Não conferido ou não solicitado")))
-        story.append(table(rows))
+        story.append(KeepTogether([p(k),table(rows)]))
     if "Pacote-evidencias.json" in attachment_data:
         z=json.loads(attachment_data["Pacote-evidencias.json"])
         story.extend([p("Pacote de evidências para juntada","Copper"),table([("Arquivo",z["arquivo"]),("Tamanho",str(z["bytes"])+" bytes"),("SHA-256 do ZIP",z["sha256"])]),p("O hash do ZIP é incorporado à assinatura digital deste PDF. O ZIP contém o dossiê original; este PDF contém os comprovantes técnicos da emissão. Confira os dois em conjunto; não é uma assinatura CMS separada do ZIP.")])
@@ -262,10 +318,14 @@ def build_pdf(root,dest,attachment_data,results,cert,manifest_sig,commit,mode="b
         story.append(p("OpenTimestamps: extraia o compromisso e o .ots correspondente e use o verificador oficial. Se já conferido, os links dos exploradores permitem consultar o bloco, mas não substituem a verificação do comprovante. A confirmação por duas fontes públicas não equivale à validação de consenso por nó Bitcoin próprio."))
     if "FreeTSA-CRL-consulta.json" in attachment_data:
         c=json.loads(attachment_data["FreeTSA-CRL-consulta.json"])
-        story.extend([p("Consulta de revogação FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p("A CRL assinada é conferida na data registrada de consulta, não constitui prova retroativa nem comprovação de revogação atual em verificações futuras.")])
+        story.extend([p("Consulta de revogação FreeTSA","Copper"),p((executive or {}).get("crl_text","Consulte o comprovante anexo.")+" | "+str(c.get("consulta_utc",""))),p("A CRL assinada é conferida na data registrada de consulta, não constitui prova retroativa nem comprovação de revogação atual em verificações futuras.")])
     if "FreeTSA-OCSP-consulta.json" in attachment_data:
-        c=json.loads(attachment_data["FreeTSA-OCSP-consulta.json"]);story.extend([p("Consulta OCSP FreeTSA","Copper"),table([(k,str(v)) for k,v in c.items()]),p(ocsp_explanation(c))])
+        c=json.loads(attachment_data["FreeTSA-OCSP-consulta.json"]);story.extend([p("Consulta complementar OCSP do certificado FreeTSA","Copper"),p(ocsp_explanation(c)),p("Dados técnicos em FreeTSA-OCSP-consulta.json. Esta consulta não avalia o certificado pessoal.")])
     story.append(p("Os arquivos de captura incorporados são cópias byte a byte; o manifesto permite verificar também os originais externos. Vídeo permanece no dossiê."))
+    names=set(attachment_data)|{"Compromisso-coleta.json.p7s"}
+    if html_path:names.add("Relatorio-consulta.html")
+    story.extend([p("Índice de anexos do PDF","Copper"),table([(str(i),n) for i,n in enumerate(sorted(names),1)])])
+    append_remote(story,events,attachment_data,p)
     appendix=io.BytesIO()
     def footer(c,doc):
         w,h=A4;c.setStrokeColor(colors.HexColor("#a66a42"));c.line(42,38,w-42,38);c.setFont("Helvetica",8);c.drawString(42,26,root.name);c.drawRightString(w-42,26,"Validação "+str(doc.page))
@@ -351,7 +411,7 @@ def finalize(root,thumb,online=True,mode="imediato"):
             attachments["FreeTSA-CRL-consulta.json"]=(canonical(crl)+"\n").encode()
             ocsp,raw_ocsp=tsa.consult_ocsp(tsa.read_parts(commitpath))
             if ocsp["estado"]=="revogado":raise ValueError("Certificado FreeTSA revogado na resposta OCSP conferida.")
-            if raw_ocsp is not None:attachments["FreeTSA-OCSP.der"]=raw_ocsp
+            if raw_ocsp is not None:attachments["FreeTSA-OCSP-diagnostico.der" if ocsp["estado"]=="indisponivel" else "FreeTSA-OCSP.der"]=raw_ocsp
             attachments["FreeTSA-OCSP-consulta.json"]=(canonical(ocsp)+"\n").encode()
 
         attachments["Emissao-contexto.json"]=(canonical({"modo":mode,"versao_emissao":VERSION,"emissoes_anteriores":prior,"capturas_incorporadas":mapping,"capturas_externas":omitted,"web_incorporados":web_mapping,"web_externos":web_external})+"\n").encode()
@@ -507,6 +567,10 @@ def verify_embedded(pdf,online=False,archive=None):
         else:out["freetsa_crl"]=c
     if "FreeTSA-OCSP-consulta.json" in at:
         c=json.loads(one("FreeTSA-OCSP-consulta.json"))
+        diagnostic="FreeTSA-OCSP-diagnostico.der"
+        if diagnostic in at or "sha256_diagnostico" in c:
+            if c["estado"]!="indisponivel" or diagnostic not in at or __import__('hashlib').sha256(one(diagnostic)).hexdigest()!=c.get("sha256_diagnostico"):
+                raise ValueError("Diagnóstico OCSP divergente")
         if "FreeTSA-OCSP.der" in at:
             prefix=KEY.replace("/","__")+".rfc3161__"
             actual=tsa.verify_ocsp(one("FreeTSA-OCSP.der"),one(prefix+"raiz.pem"),one(prefix+"tsa.pem"),c["consulta_utc"])

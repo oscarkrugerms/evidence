@@ -1,3 +1,6 @@
+Evidence 3.2.4 — candidata Windows
+Regression324 em test_evidence_v322.py. Repetir na máquina física os testes de página incompleta, prévia remota, interrupção do gravador e conferência de quadros. Manter a atualização autenticada e reversão pendentes até ensaio com chave oficial.
+
 Evidence 3.2.3 — candidata Windows
 Regressões em Regression323 (test_evidence_v322.py). Conferir o resultado da suíte no GitHub Actions.
 Retestar fisicamente HTTP 403 e 503, MP4 parcial, instalação, atualização autenticada e reversão.

@@ -1,3 +1,9 @@
+## 3.2.4 — candidata Windows
+
+- O relatório final inclui índice de anexos e reprodução visual de até 24 páginas dos PDFs remotos incorporados. Para verificar assinaturas use o original no ZIP. Imagens pendentes, respostas HTTP e redirecionamentos exigem conferência visual.
+- A consulta OCSP complementar distingue os motivos de rejeição temporal. Uma resposta inconclusiva não comprova revogação. Os dados técnicos permanecem nos anexos. A CRL e o carimbo têm verificações próprias.
+- Se o gravador parar, encerre a sessão e inicie outra para retomar. O MP4 parcial usa apenas a sequência inicial íntegra. A opção de conferir quadros compara em ordem hashes SHA-256 de quadros decodificados em YUV420p. Ela não atesta a continuidade da captura nem compara o tempo de apresentação.
+
 ## 3.2.3 — candidata Windows
 
 - A captura local identifica respostas HTTP sem sucesso e registra a URL final. A consulta HEAD é separada da captura remota. Confira sempre a imagem, inclusive em respostas 200.

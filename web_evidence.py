@@ -276,6 +276,9 @@ def http_notice(status):
 
 def web_error(exc):
     msg=str(exc).lower()
+    match=re.match(r"http (\d{3})\. navegação interrompida",msg)
+    if match:
+        return http_notice(int(match[1])).split(". A imagem")[0]+". Navegação interrompida, sem imagem."
     for terms,reason in [
         (("getaddrinfo","name_not_resolved","name or service not known","temporary failure in name"),"Falha de DNS ao localizar o servidor."),
         (("ssl","tls","cert_","certificate"),"Não foi possível estabelecer a conexão segura (TLS)."),
@@ -283,6 +286,7 @@ def web_error(exc):
         (("connection","internet_disconnected","network is unreachable","tunnel_connection_failed"),"Falha de conexão. Confira a rede e o servidor."),
         (("invalid ipv6","invalid url"),"URL inválida.")]:
         if any(t in msg for t in terms):return reason
+    if "page.goto" in msg or "call log:" in msg:return "Navegação interrompida. Consulte o diário técnico."
     return str(exc)[:400]
 
 
@@ -353,7 +357,10 @@ def collect_full_page(s,url,fetch=full_page):
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png)>MAX_PDF:raise ValueError("PNG inválido")
         status=meta["status"]
         notice=http_notice(status)
-        e=s.capture(png,status_http=status,aviso_http=notice,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
+        pending=meta.get("rolagem",{}).get("imagens_pendentes_ou_com_falha",0)
+        if pending:
+            notice=(notice+f" HTTP {status} · Imagens pendentes ou com falha: {pending}. Confira a captura.").strip()
+        e=s.capture(png,url_final=meta.get("url_final",url),imagens_pendentes=pending,status_http=status,aviso_http=notice,metodo=meta["metodo"],captura=meta["captura"],dimensoes_px=meta["dimensoes_px"],papel="principal",url=url,origem="web_local",regiao_px=None)
         _write(s,"Web","Navegador-"+uuid.uuid4().hex[:12]+".json",(canonical(meta)+"\n").encode(),"web_http",url=url,referencia_seq=e["seq"],status=status,url_final=meta.get("url_final",url),**({"rolagem":meta["rolagem"]} if "rolagem" in meta else {}))
         if notice:s.event("web_aviso",motivo=notice,referencia_seq=e["seq"])
         return e
