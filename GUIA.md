@@ -1,4 +1,4 @@
-# Evidence 3.2.3 — Guia rápido
+# Evidence 3.2.4 — Guia rápido
 
 ## Português
 
@@ -14,3 +14,9 @@
 ## Linux Mint
 
 Instalação x64, XFCE/X11 e reversão: [README](README.md#linux-mint-223-xfce-x64-x11). Certificado A1 por PFX/P12; A3 apenas Windows. O verificador confere PDF assinado, ZIP de evidências (MP4 interno ou avulso opcional).
+## 3.2.4 — candidata Windows
+
+- O relatório final inclui índice de anexos e reprodução visual de até 24 páginas dos PDFs remotos incorporados. Para verificar assinaturas use o original no ZIP. Imagens pendentes, respostas HTTP e redirecionamentos exigem conferência visual.
+- A consulta OCSP complementar distingue os motivos de rejeição temporal. Uma resposta inconclusiva não comprova revogação. Os dados técnicos permanecem nos anexos. A CRL e o carimbo têm verificações próprias.
+- Se o gravador parar, encerre a sessão e inicie outra para retomar. O MP4 parcial usa apenas a sequência inicial íntegra. A opção de conferir quadros compara em ordem hashes SHA-256 de quadros decodificados em YUV420p. Ela não atesta a continuidade da captura nem compara o tempo de apresentação.
+

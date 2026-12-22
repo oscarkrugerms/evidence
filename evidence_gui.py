@@ -196,7 +196,8 @@ def gui(smoke=False, test_hook=None):
             for t in ("Recomendado · FreeTSA e assinatura","Local · sem consultas externas","Personalizado"):self.profile.addItem(tr(t))
             form.addWidget(QLabel(tr("Perfil de certificação")));form.addWidget(self.profile)
             self.advanced=QWidget();adv=QVBoxLayout(self.advanced);adv.setContentsMargins(5,0,0,0)
-            for widget in (self.tsa,self.sign,self.ntp,self.ots,self.context,self.mp4):adv.addWidget(widget)
+            self.frames=QCheckBox("Conferir cada quadro do MP4 ao finalizar ou recuperar (mais lento)")
+            for widget in (self.tsa,self.sign,self.ntp,self.ots,self.context,self.mp4,self.frames):adv.addWidget(widget)
             self.advancedbtn=button("Opções avançadas",lambda:self.advanced.setVisible(self.advancedbtn.isChecked()));self.advancedbtn.setCheckable(True);form.addWidget(self.advancedbtn);form.addWidget(self.advanced)
             self.advanced.hide()
             self.profile.currentIndexChanged.connect(self.select_profile)
@@ -378,6 +379,7 @@ def gui(smoke=False, test_hook=None):
                 if mode!="web":self.hot.register()
                 atomic(config,json.dumps({**prefs,"theme":self.themeselect.currentData(),"language":"pt","operator":self.operator.text(),"dest":str(dest),"context":self.context.isChecked(),"freetsa":self.tsa.isChecked(),"bitcoin_optional":self.ots.isChecked(),"ntp":self.ntp.isChecked(),"sign":self.sign.isChecked()},ensure_ascii=False).encode())
                 self.s=Session.create(dest,mode,self.case.text(),self.operator.text(),self.desc.toPlainText(),rect,organized=True)
+                self.s.compare_frames=self.frames.isChecked()
                 remember(self.s.root);self.set_active(True)
                 if self.tsa.isChecked() or self.ots.isChecked() or self.ntp.isChecked():
                     self.anchors=temporal.Anchors(self.s.root,self.ots.isChecked(),self.ntp.isChecked(),dual=self.tsa.isChecked());self.anchors.mark(self.s,"inicio")
@@ -405,7 +407,23 @@ def gui(smoke=False, test_hook=None):
             if not self.s or self.busy:return
             try:
                 if self.rec and not self.rec.closed:
-                    if self.rec.proc.poll() is not None:self.rec.stop(False)
+                    if self.rec.proc.poll() is not None:
+                        self.rec.stop(False)
+                        self.busy=True
+                        self.bar.hide()
+                        try:
+                            box=QMessageBox(QMessageBox.Icon.Warning,"Gravação interrompida",
+                                "O vídeo parou. Os segmentos disponíveis serão conferidos ao finalizar. Encerrar agora para poder iniciar outra sessão? Se escolher Não, a sessão continuará sem vídeo.",
+                                QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No)
+                            box.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+                            box.setDefaultButton(QMessageBox.StandardButton.No)
+                            finish=box.exec()==QMessageBox.StandardButton.Yes
+                        finally:
+                            self.busy=False
+                            self.bar.show()
+                        if finish:
+                            self.end(confirm=False)
+                            return
                     else:self.rec.collect()
                 if self.anchors:self.anchors.tick(self.s)
                 es=self.s.events;elapsed=int((time.monotonic_ns()-self.s.start_ns)/1e9)
@@ -487,7 +505,7 @@ def gui(smoke=False, test_hook=None):
                     result=self.run_job(dlg,job)
                     if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
                     info.setText("PDF preservado. Verificação: "+result["estado"]+"; carimbo independente integral: "+("conferido" if result["timestamp_independente"] else "não conferido"))
-                except Exception as e:info.setText("Falha: "+web.web_error(e))
+                except Exception as e:info.setText(web.web_error(e))
                 finally:self.busy=False
             def local_page():
                 try:
@@ -497,12 +515,22 @@ def gui(smoke=False, test_hook=None):
                     capture=self.run_job(dlg,lambda:web.collect_full_page(self.s,address))
                     if self.anchors and (self.tsa.isChecked() or self.ots.isChecked()):self.anchors.mark_capture(self.s)
                     data=capture["dados"]
+                    msg=data.get("aviso_http") or f"HTTP {data['status_http']} · Imagem e metadados preservados. Confira o conteúdo e as imagens carregadas."
+                    if data["url_final"]!=address:msg+="\nURL final: "+data["url_final"]
+                    info.setTextFormat(Qt.TextFormat.PlainText)
+                    info.setText(msg)
                     if data.get("aviso_http"):
-                        info.setText(data["aviso_http"])
-                        QMessageBox.warning(dlg,"Atenção à resposta do site",data["aviso_http"])
-                    else:
-                        info.setText(f"HTTP {data['status_http']} · Imagem e metadados preservados. Confira o conteúdo e as imagens carregadas.")
-                except Exception as e:info.setText("Falha: "+web.web_error(e))
+                        box=QMessageBox(dlg)
+                        box.setWindowTitle("Atenção à resposta do site")
+                        box.setTextFormat(Qt.TextFormat.PlainText)
+                        box.setText(msg+"\nA imagem foi preservada. Uma nova tentativa cria outro registro.")
+                        view=box.addButton("Ver imagem",QMessageBox.ButtonRole.ActionRole)
+                        retry=box.addButton("Capturar novamente",QMessageBox.ButtonRole.ActionRole)
+                        box.addButton("Manter",QMessageBox.ButtonRole.RejectRole)
+                        box.exec()
+                        if box.clickedButton()==view:open_local(self.s.root/data["arquivo"])
+                        elif box.clickedButton()==retry:QTimer.singleShot(0,local_page)
+                except Exception as e:info.setText(web.web_error(e))
                 finally:self.busy=False
             def import_web():
                 paths=QFileDialog.getOpenFileNames(dlg,"Importar arquivos preservados por SingleFile / Webrecorder","","Arquivos web (*.html *.htm *.wacz)")[0]
@@ -511,7 +539,7 @@ def gui(smoke=False, test_hook=None):
                 try:
                     self.run_job(dlg,lambda:[web.import_archive(self.s,p) for p in paths])
                     info.setText(f"{len(paths)} arquivo(s) importado(s), sem execução do conteúdo. Pastas de recursos não são incluídas. Para preservar recursos, use HTML autossuficiente ou WACZ.")
-                except Exception as e:info.setText("Falha: "+web.web_error(e))
+                except Exception as e:info.setText(web.web_error(e))
                 finally:self.busy=False
             layout.addWidget(button("Capturar URL remota (FreeTSA)",perform,True));layout.addWidget(button("Capturar página integral (navegador local)",local_page));layout.addWidget(button("Importar HTML / WACZ",import_web));layout.addWidget(button("Voltar à sessão",dlg.accept))
             # Prevent global hotkeys and session finalization while this dialog is open.
@@ -643,6 +671,8 @@ def gui(smoke=False, test_hook=None):
                 extra="";seal=None;signed_emission=False
                 if video_result["estado"]=="falha":
                     extra+="\nATENÇÃO: MP4 não gerado. Segmentos originais preservados na auditoria. Motivo: "+video_result["motivo"]
+                elif video_result["estado"]=="parcial":
+                    extra+="\nAtenção: "+video_result["motivo"]
                 elif video_result["estado"]=="gerado":
                     extra+="\nVídeo MP4 consolidado e preservado."
                 if self.anchors:
@@ -667,7 +697,7 @@ def gui(smoke=False, test_hook=None):
                 for artifact in sorted(folder.glob("*.pdf"))+sorted(folder.glob("Evidencias*.zip")):
                     rl.addWidget(button(artifact.name,lambda p=artifact:open_local(p)))
                 if not signed_emission and z.is_file():rl.addWidget(button("Abrir ZIP da coleta (local)",lambda:open_local(z)))
-                if video_result["estado"]=="gerado":
+                if video_result["estado"] in ("gerado","parcial"):
                     mp4=s.root/video_result["arquivo"]
                     if mp4.is_file():rl.addWidget(button("Abrir MP4 (auditoria)",lambda:open_local(mp4)))
                 rl.addWidget(button("Fechar",resultdlg.accept));resultdlg.exec()
@@ -688,7 +718,8 @@ def gui(smoke=False, test_hook=None):
             if not path:return
             s=None
             try:
-                s=self.run_job(self,lambda:Session.recover(organized.original(path)),"Recuperando arquivos e conferindo segmentos de vídeo…")
+                frames=self.frames.isChecked()
+                s=self.run_job(self,lambda:Session.recover(organized.original(path),compare_frames=frames),"Recuperando arquivos e conferindo segmentos de vídeo…")
                 status=publish(s);export_zip(s.root);organized.present(s.root);remember(s.root)
                 notes=[e["dados"].get("observacao") or e["dados"].get("motivo","") for e in s.events if e["tipo"] in ("video_parcial","falha_mp4")]
                 self.status.setText("\n".join([status,*notes,str(organized.outer(s.root) or s.root)]))

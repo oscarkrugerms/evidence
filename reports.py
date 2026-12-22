@@ -34,7 +34,7 @@ def description(e,labels):
     d=e["dados"];typ=e["tipo"]
     if typ.startswith("web_") or typ=="falha_web":return " · ".join(str(d[k]) for k in ("url","arquivo","estado","motivo") if k in d)
     if typ=="inicio":return MODES.get(d.get("modo"),d.get("modo",""))
-    if typ=="captura":return labels.get(e["seq"],"Tela integral de contexto")+" — aquisição: "+br(acquisition(e))+(" — "+d["url"] if d.get("origem")=="web_local" else "")+(" — "+d["aviso_http"] if d.get("aviso_http") else "")
+    if typ=="captura":return labels.get(e["seq"],"Tela integral de contexto")+" — aquisição: "+br(acquisition(e))+(" — "+d["url"]+(" — destino: "+d["url_final"] if d.get("url_final",d["url"])!=d["url"] else "") if d.get("origem")=="web_local" else "")+(" — "+d["aviso_http"] if d.get("aviso_http") else "")
     if typ=="selecao_relatorio":return ", ".join(labels.get(i,str(i)) for i in d["capturas_seq"]) or "Sem imagens destacadas (originais preservados)"
     if typ=="observacao":
         scope={"sessao":"Sessão","ultima":"Última captura","proxima":"Próxima captura"}.get(d.get("vinculo"),"Sessão")
@@ -95,6 +95,8 @@ def publish(s, pdf_only=None, final_fields=None, emission_mode=None, executive=N
     regions=sum(bool(x['event']['dados'].get('regiao_px')) for x in images)
     summary=", ".join((count(len(images),"captura principal","capturas principais")+" ("+count(regions,"região","regiões")+")",count(len(contexts),"imagem de contexto","imagens de contexto"),count(len(videos),"segmento de vídeo","segmentos de vídeo"),count(len(warnings),"ocorrência de aquisição","ocorrências de aquisição")))+"."
     web=web_rows(s.events);clock=clock_findings(s.events)
+    if any(e["tipo"]=="video_parcial" for e in derived):
+        summary+=" Vídeo parcial. A continuidade após a interrupção não foi confirmada."
     if web:summary+=f" {sum(e['tipo'] in ('web_remota','web_importada') or (e['tipo']=='captura' and e['dados'].get('origem')=='web_local') for e in s.events)} registro(s) web preservado(s)."
     selection=f"{len(selected)} de {len(images)} "+("captura principal destacada." if len(images)==1 and len(selected)==1 else "capturas principais destacadas.")+" Todos os originais e observações continuam disponíveis no dossiê integral."
     lim=LIMIT+" Horários do diário são os registrados pelo equipamento; consultas NTP não são carimbos de tempo autenticados. O vídeo, quando produzido, não possui áudio."

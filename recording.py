@@ -84,6 +84,7 @@ class Recorder:
                 self.s.register(n,"segmento_video",**probe_video(self.probe,p))
     def stop(self,requested=True):
         if self.closed:return
+        requested=requested and self.proc.poll() is None
         forced=False
         try:
             if self.proc.poll() is None:
@@ -100,7 +101,13 @@ class Recorder:
         self.s.register("FFmpeg.log","log_gravacao")
         self.s.event("gravacao_encerrada",codigo=self.proc.returncode,forcada=forced,solicitada=requested)
         if forced or self.proc.returncode!=0 or not requested or not any(e["tipo"]=="segmento_video" for e in self.s.events):
-            self.s.event("falha_gravacao",motivo="Gravação não concluída normalmente ou sem segmentos. Consulte log.")
+            with (self.s.root/"FFmpeg.log").open("rb") as log:
+                log.seek(max(0,os.fstat(log.fileno()).st_size-8192))
+                tail=log.read().lower()
+            reason="Gravador interrompido ou sem segmentos."
+            if b"gdigrab" in tail and (b"error 5" in tail or b"access is denied" in tail):
+                reason+=" O Windows indicou possível restrição de acesso à tela. A causa não foi confirmada."
+            self.s.event("falha_gravacao",motivo=reason+" Horário de detecção. Lacuna de duração desconhecida. Consulte FFmpeg.log.",codigo=self.proc.returncode)
 
 def decode_ok(ff,path):
     # Restrict recovered input to local Matroska or MP4, never auto-open playlists.
@@ -138,12 +145,43 @@ def recover_video(s):
             prefix.append({**known[name],**info})
         if not prefix:raise ValueError(reason)
         note=f"MP4 parcial com {len(prefix)} de {len(names)} segmentos encontrados. Continuidade não confirmada. "+reason
-        consolidate_mp4(s,recovered=prefix,note=note.strip())
+        return consolidate_mp4(s,recovered=prefix,note=note.strip(),excluded=names[len(prefix):])
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
         s.event("falha_mp4",motivo="Recuperação parcial sem MP4. MKVs preservados. "+str(exc)[:500])
 
 
-def consolidate_mp4(s,*,recovered=None,note=""):
+def frame_sequence(ff,paths,fmt):
+    import tempfile
+    for path in paths:
+        with tempfile.TemporaryFile() as out:
+            cmd=[str(ff),"-nostdin","-v","error","-xerror","-protocol_whitelist","file","-f",fmt,
+                 "-i",str(path),"-map","0:v:0","-fps_mode","passthrough","-pix_fmt","yuv420p",
+                 "-f","framehash","-hash","sha256","-"]
+            result=subprocess.run(cmd,stdout=out,stderr=subprocess.PIPE,timeout=1800,
+                                  creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            if result.returncode or result.stderr.strip():raise ValueError("Erro ao conferir quadros.")
+            out.seek(0)
+            count=0
+            for line in out:
+                if line.startswith(b"#"):continue
+                digest=line.rsplit(b",",1)[-1].strip()
+                if len(digest)!=64:raise ValueError("Hash de quadro inválido.")
+                count+=1
+                yield digest
+            if not count:raise ValueError("Vídeo sem quadros verificáveis.")
+
+
+def compare_video(ff,paths,target):
+    from itertools import zip_longest
+    count=0
+    for a,b in zip_longest(frame_sequence(ff,paths,"matroska"),frame_sequence(ff,[target],"mov")):
+        if a!=b:raise ValueError(f"Divergência no quadro {count+1}.")
+        count+=1
+    if not count:raise ValueError("Nenhum quadro conferido.")
+    return count
+
+
+def consolidate_mp4(s,*,recovered=None,note="",excluded=None):
     """Remux the registered, contiguous, readable MKV segments. No source edits."""
     import re, uuid
     from core import hashfile
@@ -175,6 +213,14 @@ def consolidate_mp4(s,*,recovered=None,note=""):
         try:expected=sum(float(d["duracao_s"]) for d in es);actual=float(info["duracao_s"])
         except (ValueError,TypeError):raise RuntimeError("Duração não verificável.")
         if abs(expected-actual)>max(0.5,len(es)*0.12):raise RuntimeError("Duração do MP4 diverge dos segmentos.")
+        if recovered is not None:
+            info["excluidos"]=excluded or []
+            note+=f" Incluídos de {es[0]['arquivo']} até {es[-1]['arquivo']}."
+            if excluded:note+=f" Excluídos de {excluded[0]} até {excluded[-1]}. Originais preservados."
+        if getattr(s,"compare_frames",False):
+            frames=compare_video(ff,[s.root/d["arquivo"] for d in es],tmp)
+            info["quadros_conferidos"]=frames
+            note+=f" {frames} quadros decodificados em YUV420p conferidos em ordem por SHA-256."
         with target.open("xb") as out:
             try:
                 with tmp.open("rb") as inp:shutil.copyfileobj(inp,out)
@@ -195,6 +241,10 @@ def finalize_video(s):
     if not requires_mp4(s.events[0]["dados"]["modo"]):
         return {"estado":"nao_aplicavel"}
     try:
+        if any(e["tipo"]=="falha_gravacao" for e in s.events):
+            e=recover_video(s)
+            if e:return {"estado":"parcial","arquivo":e["dados"]["arquivo"],"motivo":e["dados"]["observacao"]}
+            return {"estado":"falha","motivo":s.events[-1]["dados"].get("motivo","Sem segmentos íntegros.")}
         e=consolidate_mp4(s)
         return {"estado":"gerado","arquivo":e["dados"]["arquivo"]}
     except Exception as exc:

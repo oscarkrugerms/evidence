@@ -201,3 +201,67 @@ class Regression323(unittest.TestCase):
                 (d/(name+'.sig')).write_bytes(key.sign(update_auth.payload(MANIFEST)))
             (d/EXE).write_bytes(b'modificado')
             with self.assertRaisesRegex(ValueError,"SHA-256 divergente"):updates.handoff(d/EXE,DIGEST)
+
+
+class Regression324(unittest.TestCase):
+    def test_navigation_failure(self):
+        for code in (403,404,429,500,503):
+            msg=web.web_error(Exception(f"HTTP {code}. Navegação interrompida, sem imagem. Page.goto: Call log:"))
+            self.assertIn(str(code),msg)
+            self.assertNotIn("Page.goto",msg)
+            self.assertIn("sem imagem",msg)
+
+    def test_incomplete_images(self):
+        from core import now
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,"web","","Teste","",None)
+            try:
+                e=web.collect_full_page(s,"https://example.org",lambda url:(b"\x89PNG\r\n\x1a\n",
+                    dict(metodo="teste",captura=now(),dimensoes_px=[10,10],status=200,url_final=url+"/fim",
+                         rolagem={"imagens_pendentes_ou_com_falha":2})))
+                self.assertIn("falha: 2",e["dados"]["aviso_http"])
+                self.assertTrue(e["dados"]["url_final"].endswith("/fim"))
+                self.assertEqual(s.events[-1]["tipo"],"web_aviso")
+            finally:s.close()
+
+    def test_ocsp_window(self):
+        from datetime import datetime,timedelta,timezone
+        t=datetime.now(timezone.utc)
+        d=timedelta(days=1)
+        rfc3161.check_ocsp_times(t-d,t+d,t,t)
+        for a,b,c in [(t,None,t),(t+d,t+d,t),(t-d,t-d,t),(t,t+d,t+d),(t-8*d,t+d,t)]:
+            with self.assertRaisesRegex(ValueError,"fora da janela"):rfc3161.check_ocsp_times(a,b,c,t)
+
+    def test_facsimile(self):
+        from finalizacao import remote_pages,precision_text
+        import io
+        from reportlab.pdfgen.canvas import Canvas
+        data=io.BytesIO()
+        c=Canvas(data)
+        for i in range(3):
+            c.drawString(42,42,str(i))
+            c.showPage()
+        c.save()
+        pages=list(remote_pages(data.getvalue(),2))
+        self.assertEqual([(i,n) for i,n,_ in pages],[(1,3),(2,3)])
+        self.assertEqual(precision_text("unspecified seconds, 0x01F4 millis, unspecified micros"),"500 ms")
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),"FFmpeg")
+    def test_partial_and_frames(self):
+        import recording
+        with tempfile.TemporaryDirectory() as td:
+            s=Session.create(td,"video","","Teste","",None)
+            try:
+                a=s.root/"Video/Segmento-000000.mkv"
+                subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=s=64x64:r=12:d=1","-c:v","libx264",str(a)],check=True)
+                b=a.with_name("Segmento-000001.mkv")
+                b.write_bytes(b"broken")
+                for path in (a,b):s.register("Video/"+path.name,"segmento_video")
+                s.event("falha_gravacao",motivo="Teste")
+                s.compare_frames=True
+                self.assertEqual(recording.finalize_video(s)["estado"],"parcial")
+                self.assertEqual(s.events[-1]["dados"]["quadros_conferidos"],12)
+                self.assertEqual(s.events[-1]["dados"]["excluidos"],["Video/"+b.name])
+                with self.assertRaisesRegex(ValueError,"Divergência"):
+                    recording.compare_video("ffmpeg",[a,a],s.root/"Video/Gravacao-consolidada.mp4")
+            finally:s.close()

@@ -1,4 +1,4 @@
-Evidence 3.2.3 — CANDIDATA, homologação física Windows e Linux Mint pendente.
+Evidence 3.2.4 — CANDIDATA, homologação física Windows e Linux Mint pendente.
 PDF assinado externo e ZIP de evidências (MP4 interno, relatório não assinado e
 certificação disponível antes do fechamento). Originais e comprovantes posteriores
 em Auditoria. Atualização automática exige manifesto Ed25519 e chave independente;

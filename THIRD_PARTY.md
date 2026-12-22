@@ -27,3 +27,5 @@ FreeTSA é serviço externo gratuito, não qualificado: https://www.freetsa.org/
 - Playwright Python e seu driver: https://github.com/microsoft/playwright-python e https://github.com/microsoft/playwright
 - Microsoft Edge não é redistribuído: usa o navegador já instalado no Windows.
 - SingleFile e Webrecorder são ferramentas externas opcionais; o Evidence importa seus arquivos sem executar o conteúdo. Links: https://github.com/gildas-lormeau/SingleFile e https://webrecorder.net/.
+
+pypdfium2 (Apache-2.0 ou BSD-3-Clause) e PDFium (BSD e avisos de terceiros). Ver licenças incluídas na distribuição Python e https://github.com/pypdfium2-team/pypdfium2 .
